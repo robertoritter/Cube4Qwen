@@ -19,11 +19,16 @@ Each phase ends with tests and type-check passing.
 - [ ] Hide Pi's "No models available" warning while first-run setup is running.
 - [ ] Check what Pi's "thinking off" sends to the server and whether it should map to the server default.
 
-## F2: lean prompt and tools
-- [ ] Measure Pi's default fixed overhead (system prompt + tool schemas) on a real server.
-- [ ] Compact system prompt; honor the user's AGENTS.md.
-- [ ] Skills from other tools (e.g. `~/.agents`) are auto-discovered by Pi. Decide default: off, with an opt-in.
-- [ ] Script that reports fixed overhead in tokens, run before each release.
+## F2: lean prompt and context
+- [x] Measure the fixed overhead: dump the exact request with `CUBE4QWEN_DUMP_REQUEST=<file>`.
+- [x] Compact system prompt (`assets/system-prompt.md`) replaces Pi's preamble, rules and docs section: 2.7K → 2.1K tokens.
+- [x] Skills from other tools are off by default (`CUBE4QWEN_SKILLS=1` turns them on).
+- [x] Instruction files: only the personal file (home) and the project file (git root) are sent; folders in between are dropped (`CUBE4QWEN_ALL_CONTEXT=1` keeps them). A hand-written `~/.cube4qwen/AGENTS.md` replaces the personal file.
+- [x] Big instruction files are condensed once by the local model, shown in an editor for approval, cached by content hash, and redone when the file changes. `/instructions` shows what is in use; `/instructions redo` condenses again.
+- [ ] Verify condensing on a real server and measure the new overhead.
+- [ ] Condensing prompt: point out contradictory rules instead of copying both.
+- [ ] Also accept lowercase names (`agents.md`, `claude.md`) on case-sensitive file systems (Linux).
+- [ ] Shorter tool descriptions (about 750 tokens today), checked against real tasks.
 
 ## F3: interactive permissions
 - [ ] Ask before write, edit and bash: yes / always this session / no / no with a reason for the model.
