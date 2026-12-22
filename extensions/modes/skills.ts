@@ -13,7 +13,7 @@ export interface Skill {
 }
 
 /** Skill folders, most specific first: the project's own wins over the user's. */
-export function skillDirs(projectRoot: string, home: string, agentDir: string): string[] {
+export function skillDirs(projectRoot: string, home: string, agentDir: string, bundled?: string): string[] {
   return [
     join(projectRoot, ".cube4qwen", "skills"),
     join(projectRoot, ".agents", "skills"),
@@ -21,6 +21,8 @@ export function skillDirs(projectRoot: string, home: string, agentDir: string): 
     join(agentDir, "skills"),
     join(home, ".agents", "skills"),
     join(home, ".claude", "skills"),
+    // Skills that ship with Cube4Qwen come last, so the user's own skill of the same name wins.
+    ...(bundled ? [bundled] : []),
   ];
 }
 

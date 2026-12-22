@@ -3,6 +3,7 @@
 
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import type { Need } from "./policy.ts";
+import { readableRoots } from "../shared/readable.ts";
 import { Grants, needsApproval } from "./policy.ts";
 
 type Ask = Extract<Need, { ask: true }>;
@@ -53,17 +54,17 @@ export default function permissions(pi: ExtensionAPI): void {
 
   pi.on("tool_call", async (event, ctx) => {
     const input = event.input as Record<string, unknown>;
-    if (!needsApproval(event.toolName, input, ctx.cwd, grants).ask) return undefined;
+    if (!needsApproval(event.toolName, input, ctx.cwd, grants, [...readableRoots()]).ask) return undefined;
 
     if (!ctx.hasUI) {
-      const need = needsApproval(event.toolName, input, ctx.cwd, grants);
+      const need = needsApproval(event.toolName, input, ctx.cwd, grants, [...readableRoots()]);
       // Non-interactive runs cannot ask. Allow only when the user opted in, and never outside the project.
       if (autoApprove && need.ask && need.kind !== "outside" && !need.warning) return undefined;
       return { block: true, reason: "Not allowed without approval in non-interactive mode (set CUBE4QWEN_AUTO_APPROVE=1)." };
     }
 
     const turn = queue.then(async () => {
-      const need = needsApproval(event.toolName, input, ctx.cwd, grants);
+      const need = needsApproval(event.toolName, input, ctx.cwd, grants, [...readableRoots()]);
       if (!need.ask) return { allowed: true } as const;
       return ask(ctx, need, grants);
     });

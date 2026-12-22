@@ -4,8 +4,10 @@
 
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { projectRoot } from "../instructions/select.ts";
+import { readableRoots } from "../shared/readable.ts";
 import { allModes, hasPlan, type Mode, modeName, modeSection, nextMode, planBlocks } from "./modes.ts";
 import { findSkills, skillDirs } from "./skills.ts";
 
@@ -16,6 +18,8 @@ function textOf(message: unknown): string {
     .map((c: { type?: string; text?: string }) => (c?.type === "text" ? (c.text ?? "") : ""))
     .join("\n");
 }
+
+const BUNDLED_SKILLS = fileURLToPath(new URL("../../skills", import.meta.url));
 
 export default function modes(pi: ExtensionAPI): void {
   let list: Mode[] = allModes([]);
@@ -37,7 +41,10 @@ export default function modes(pi: ExtensionAPI): void {
   pi.on("session_start", (_event, ctx) => {
     const agentDir = process.env.CUBE4QWEN_AGENT_DIR ?? join(homedir(), ".cube4qwen");
     const root = projectRoot(ctx.cwd, homedir());
-    list = allModes(findSkills(skillDirs(root, homedir(), agentDir)));
+    const skills = findSkills(skillDirs(root, homedir(), agentDir, BUNDLED_SKILLS));
+    list = allModes(skills);
+    // The model may read a skill's own files (templates, references) without asking.
+    for (const skill of skills) readableRoots().add(skill.dir);
     show(ctx);
   });
 

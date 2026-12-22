@@ -61,3 +61,9 @@ test("plan detection", () => {
   assert.equal(hasPlan("**Plano:**\n1. x"), true);
   assert.equal(hasPlan("The plan is simple."), false);
 });
+
+test("bundled skills parse and come with descriptions", () => {
+  const skills = findSkills([new URL("../skills", import.meta.url).pathname]);
+  assert.deepEqual(skills.map((s) => s.name).sort(), ["slides", "summarize", "translate"]);
+  for (const s of skills) assert.ok(s.description.length > 20 && s.body.length > 100, s.name);
+});

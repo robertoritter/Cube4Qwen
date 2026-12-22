@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -9,6 +9,7 @@ import {
   Grants,
   insideProject,
   isSafeCommand,
+  copyFromReadable,
   needsApproval,
   stripCdToRoot,
 } from "../extensions/permissions/policy.ts";
@@ -140,4 +141,34 @@ test("quotes, harmless redirects and real risks", () => {
   assert.equal(isSafeCommand("cat x > /dev/nullx"), false);
   assert.equal(isSafeCommand("ls > out.txt"), false);
   assert.equal(isSafeCommand("find . -name x -delete"), false);
+});
+
+test("skill folders: reading is free, copying a template counts as an edit", () => {
+  const base = mkdtempSync(join(tmpdir(), "c4q-skill-"));
+  const root = join(base, "project");
+  const skill = join(base, "skills", "slides");
+  mkdirSync(root);
+  mkdirSync(skill, { recursive: true });
+  writeFileSync(join(skill, "template.html"), "x");
+  try {
+    const g = new Grants();
+    const tpl = join(skill, "template.html");
+    assert.ok(needsApproval("read", { path: tpl }, root, g).ask);
+    assert.equal(needsApproval("read", { path: tpl }, root, g, [skill]).ask, false);
+    assert.deepEqual(copyFromReadable(`cp "${tpl}" slides.html`, root, [skill]), { src: tpl, dest: "slides.html" });
+    assert.equal(copyFromReadable(`cp "${tpl}" /tmp/x`, root, [skill]), undefined);
+    assert.equal(copyFromReadable("cp /etc/passwd x", root, [skill]), undefined);
+    const need = needsApproval("bash", { command: `cp "${tpl}" slides.html` }, root, g, [skill]);
+    assert.ok(need.ask && need.kind === "edit");
+    g.edits = true;
+    assert.equal(needsApproval("bash", { command: `cp "${tpl}" slides.html` }, root, g, [skill]).ask, false);
+  } finally {
+    rmSync(base, { recursive: true, force: true });
+  }
+});
+
+test("the slides template has the placeholder exactly once", () => {
+  const t = readFileSync(new URL("../skills/slides/template.html", import.meta.url), "utf8");
+  assert.equal(t.split("<!-- SLIDES -->").length, 2);
+  assert.equal(t.split('<html lang="en">').length, 2);
 });

@@ -1,7 +1,7 @@
 // Permission rules. Pure functions: no Pi imports, easy to test.
 
 import { existsSync, realpathSync } from "node:fs";
-import { dirname, isAbsolute, relative, resolve, sep } from "node:path";
+import { basename, dirname, isAbsolute, relative, resolve, sep } from "node:path";
 
 /** Commands that run without asking: read-only inspection, tests and type checks. */
 const SAFE: RegExp[] = [
@@ -181,11 +181,33 @@ export type Need =
  * Decides whether a tool call needs the user's approval.
  * Unknown tools are allowed: they belong to extensions that handle their own safety.
  */
-export function needsApproval(toolName: string, input: Record<string, unknown>, root: string, grants: Grants): Need {
+function insideAny(roots: readonly string[], path: string): boolean {
+  return isAbsolute(path) && roots.some((r) => existsSync(r) && insideProject(r, path));
+}
+
+const unquote = (s: string): string => s.replace(/^(["'])(.*)\1$/, "$2");
+
+/** "cp <file in a readable folder> <path in the project>", e.g. copying a skill's template. */
+export function copyFromReadable(command: string, root: string, readable: readonly string[]): { src: string; dest: string } | undefined {
+  const m = /^cp\s+("[^"]+"|'[^']+'|\S+)\s+("[^"]+"|'[^']+'|\S+)$/.exec(command.trim());
+  if (!m?.[1] || !m[2]) return undefined;
+  const src = unquote(m[1]);
+  const dest = unquote(m[2]);
+  if (!insideAny(readable, src) || !insideProject(root, dest)) return undefined;
+  return { src, dest };
+}
+
+export function needsApproval(
+  toolName: string,
+  input: Record<string, unknown>,
+  root: string,
+  grants: Grants,
+  readable: readonly string[] = [],
+): Need {
   const path = typeof input.path === "string" ? input.path : undefined;
 
   if (toolName === "read" || toolName === "grep" || toolName === "find" || toolName === "ls") {
-    if (path && !insideProject(root, path)) {
+    if (path && !insideProject(root, path) && !insideAny(readable, path)) {
       return { ask: true, kind: "outside", title: `Read outside the project: ${path}` };
     }
     return { ask: false };
@@ -205,6 +227,11 @@ export function needsApproval(toolName: string, input: Record<string, unknown>, 
   if (toolName === "bash") {
     const raw = typeof input.command === "string" ? input.command.trim() : "";
     const command = stripCdToRoot(raw, root);
+    const copy = copyFromReadable(command, root, readable);
+    if (copy) {
+      if (grants.edits || grants.all) return { ask: false };
+      return { ask: true, kind: "edit", title: `Copy ${basename(copy.src)} to ${copy.dest}` };
+    }
     const downloads = downloadsOrInstalls(command);
     const family = commandFamily(command);
     if (!downloads && (isSafeCommand(command) || grants.all || grants.families.has(family))) return { ask: false };

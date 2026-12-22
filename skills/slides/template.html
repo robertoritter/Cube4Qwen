@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Slides</title>
+<style>
+  :root { --accent: #7c3aed; --text: #1f2937; --muted: #6b7280; --bg: #ffffff; --code-bg: #f3f4f6; }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { height: 100%; overflow: hidden; background: #111; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
+  #deck { width: 100vw; height: 100vh; display: flex; align-items: center; justify-content: center; }
+  #frame { position: relative; flex: none; width: 1280px; height: 720px; background: var(--bg); overflow: hidden; }
+  section { position: absolute; inset: 0; display: none; flex-direction: column; justify-content: center; padding: 70px 90px; color: var(--text); }
+  section.active { display: flex; }
+  section::before { content: ""; position: absolute; top: 0; left: 0; right: 0; height: 10px; background: var(--accent); }
+  section.title { align-items: flex-start; }
+  h1 { font-size: 3.4rem; line-height: 1.15; margin-bottom: 20px; color: var(--accent); }
+  h2 { font-size: 2.4rem; line-height: 1.2; margin-bottom: 32px; color: var(--accent); }
+  p { font-size: 1.6rem; line-height: 1.5; margin-bottom: 16px; }
+  .subtitle { color: var(--muted); }
+  ul { list-style: none; }
+  li { font-size: 1.6rem; line-height: 1.45; margin-bottom: 18px; padding-left: 32px; position: relative; }
+  li::before { content: "▪"; color: var(--accent); position: absolute; left: 0; }
+  code { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; background: var(--code-bg); padding: 2px 8px; border-radius: 6px; font-size: 0.9em; }
+  pre { background: var(--code-bg); border-left: 5px solid var(--accent); border-radius: 8px; padding: 24px 28px; font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: 1.3rem; line-height: 1.55; overflow: hidden; white-space: pre; }
+  pre code { background: none; padding: 0; font-size: 1em; }
+  blockquote { font-size: 2rem; line-height: 1.4; border-left: 6px solid var(--accent); padding-left: 32px; color: var(--text); }
+  .cols { display: flex; gap: 48px; align-items: flex-start; }
+  .cols > div { flex: 1; }
+  .pagenum { position: absolute; bottom: 24px; right: 36px; font-size: 1.1rem; color: var(--muted); }
+  aside.notes { display: none; }
+
+  @media print {
+    @page { size: 1280px 720px; margin: 0; }
+    html, body { height: auto; overflow: visible; background: #fff; }
+    #deck { display: block; width: auto; height: auto; }
+    #frame { transform: none !important; width: 1280px; height: auto; overflow: visible; }
+    section { position: relative; display: flex !important; width: 1280px; height: 720px; break-after: page; }
+  }
+</style>
+</head>
+<body>
+<div id="deck">
+<div id="frame">
+<!-- SLIDES -->
+</div>
+</div>
+<script>
+(function () {
+  var slides = Array.prototype.slice.call(document.querySelectorAll("#frame > section"));
+  var frame = document.getElementById("frame");
+  var current = 0;
+  var heading = document.querySelector("h1");
+  if (heading) document.title = heading.textContent.trim();
+  slides.forEach(function (s, i) {
+    var n = document.createElement("span");
+    n.className = "pagenum";
+    n.textContent = i + 1 + " / " + slides.length;
+    s.appendChild(n);
+  });
+  function show(i) {
+    if (!slides.length) return;
+    current = Math.max(0, Math.min(slides.length - 1, i));
+    slides.forEach(function (s, idx) { s.classList.toggle("active", idx === current); });
+    history.replaceState(null, "", "#" + (current + 1));
+  }
+  function fit() {
+    frame.style.transform = "scale(" + Math.min(window.innerWidth / 1280, window.innerHeight / 720) + ")";
+  }
+  document.addEventListener("keydown", function (e) {
+    var k = e.key;
+    if (k === "ArrowRight" || k === "ArrowDown" || k === " " || k === "PageDown") { e.preventDefault(); show(current + 1); }
+    else if (k === "ArrowLeft" || k === "ArrowUp" || k === "PageUp") { e.preventDefault(); show(current - 1); }
+    else if (k === "Home") { e.preventDefault(); show(0); }
+    else if (k === "End") { e.preventDefault(); show(slides.length - 1); }
+  });
+  document.addEventListener("click", function (e) { show(current + (e.clientX < window.innerWidth / 3 ? -1 : 1)); });
+  window.addEventListener("resize", fit);
+  fit();
+  var start = parseInt(location.hash.slice(1), 10);
+  show(isNaN(start) ? 0 : start - 1);
+})();
+</script>
+</body>
+</html>
