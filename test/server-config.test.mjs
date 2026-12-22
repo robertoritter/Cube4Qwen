@@ -17,7 +17,7 @@ import {
 import { buildProvider, maxOutputTokens } from "../extensions/server/provider.ts";
 
 test("normalizes server URLs", () => {
-  assert.equal(normalizeBaseUrl("192.168.0.132:8080"), "http://192.168.0.132:8080/v1");
+  assert.equal(normalizeBaseUrl("10.0.0.5:8080"), "http://10.0.0.5:8080/v1");
   assert.equal(normalizeBaseUrl("http://localhost:1234/v1/"), "http://localhost:1234/v1");
   assert.equal(normalizeBaseUrl(" https://x.example/ "), "https://x.example/v1");
 });
