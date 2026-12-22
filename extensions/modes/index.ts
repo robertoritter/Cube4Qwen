@@ -8,8 +8,11 @@ import { fileURLToPath } from "node:url";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { projectRoot } from "../instructions/select.ts";
 import { readableRoots } from "../shared/readable.ts";
+import { agentDir } from "../server/config.ts";
+import { loadServers, setModeModel } from "../server/servers.ts";
 import { allModes, hasPlan, type Mode, modeName, modeSection, nextMode, planBlocks } from "./modes.ts";
 import { findSkills, skillDirs } from "./skills.ts";
+import { doneMarkers, extractSteps, markDone, planSection, planWidget, type Step } from "./plan.ts";
 
 function textOf(message: unknown): string {
   const m = message as { role?: string; content?: unknown };
@@ -33,9 +36,30 @@ export default function modes(pi: ExtensionAPI): void {
     );
   }
 
-  function switchTo(mode: Mode, ctx: ExtensionContext): void {
+  // The model in use before a mode with its own model took over; restored when leaving it.
+  let baseModel: { provider: string; id: string } | undefined;
+
+  async function switchTo(mode: Mode, ctx: ExtensionContext): Promise<void> {
     current = mode;
     show(ctx);
+    const wanted = loadServers(agentDir())?.modeModels[modeName(mode)];
+    let target: { provider: string; id: string } | undefined;
+    if (wanted) {
+      const slash = wanted.indexOf("/");
+      target = { provider: wanted.slice(0, slash), id: wanted.slice(slash + 1) };
+      if (!baseModel && ctx.model) baseModel = { provider: ctx.model.provider, id: ctx.model.id };
+    } else if (baseModel) {
+      target = baseModel;
+      baseModel = undefined;
+    }
+    if (!target || (ctx.model?.provider === target.provider && ctx.model.id === target.id)) return;
+    const model = ctx.modelRegistry.find(target.provider, target.id);
+    if (!model) {
+      if (ctx.hasUI) ctx.ui.notify(`The model for ${modeName(mode)} mode (${target.provider}/${target.id}) is not available.`, "warning");
+      return;
+    }
+    await pi.setModel(model);
+    if (ctx.hasUI) ctx.ui.notify(`${modeName(mode)} mode: using ${target.id}`, "info");
   }
 
   pi.on("session_start", (_event, ctx) => {
@@ -48,10 +72,32 @@ export default function modes(pi: ExtensionAPI): void {
     show(ctx);
   });
 
-  pi.on("before_agent_start", (event) => {
+  // The plan being executed, if any (see plan.ts).
+  let plan: Step[] | undefined;
+  let planText = "";
+
+  function showPlan(ctx: ExtensionContext): void {
+    if (!ctx.hasUI) return;
+    ctx.ui.setWidget("plan", plan && plan.length > 0 ? planWidget(plan) : undefined);
+  }
+
+  pi.on("before_agent_start", (event, ctx) => {
     const text = modeSection(current);
     if (text) event.systemPromptOptions.sections.mode = text;
     else delete event.systemPromptOptions.sections.mode;
+    // A finished plan is cleared when the user asks for something new.
+    if (plan && plan.every((s) => s.done)) {
+      plan = undefined;
+      showPlan(ctx);
+    }
+    if (plan) event.systemPromptOptions.sections.plan = planSection(plan);
+    else delete event.systemPromptOptions.sections.plan;
+    return undefined;
+  });
+
+  pi.on("message_end", (event, ctx) => {
+    if (!plan) return undefined;
+    if (markDone(plan, doneMarkers(textOf(event.message)))) showPlan(ctx);
     return undefined;
   });
 
@@ -67,7 +113,8 @@ export default function modes(pi: ExtensionAPI): void {
   pi.on("agent_end", (event) => {
     if (current.kind !== "plan") return;
     const last = [...event.messages].reverse().find((m) => (m as { role?: string }).role === "assistant");
-    planReady = hasPlan(textOf(last));
+    planText = textOf(last);
+    planReady = hasPlan(planText);
   });
 
   pi.on("agent_settled", async (_event, ctx) => {
@@ -76,7 +123,10 @@ export default function modes(pi: ExtensionAPI): void {
     const go = "Execute the plan (switch to normal mode)";
     const answer = await ctx.ui.select("The plan is ready.", [go, "Keep planning"]);
     if (answer === go) {
-      switchTo({ kind: "normal" }, ctx);
+      await switchTo({ kind: "normal" }, ctx);
+      const steps = extractSteps(planText);
+      plan = steps.length > 0 ? steps : undefined;
+      showPlan(ctx);
       pi.sendUserMessage("Execute the plan.");
     }
   });
@@ -84,15 +134,39 @@ export default function modes(pi: ExtensionAPI): void {
   pi.registerShortcut("shift+tab", {
     description: "Switch mode (normal, plan, skills)",
     handler: async (ctx) => {
-      switchTo(nextMode(list, current), ctx);
+      await switchTo(nextMode(list, current), ctx);
       if (current.kind === "normal") ctx.ui.notify("normal mode", "info");
     },
   });
 
+  pi.registerCommand("plan", {
+    description: "Show the plan being executed; 'clear' drops it",
+    handler: async (args, ctx) => {
+      if (args.trim() === "clear") {
+        plan = undefined;
+        showPlan(ctx);
+        return ctx.ui.notify("Plan cleared.", "info");
+      }
+      if (!plan) return ctx.ui.notify("No plan is being executed. Shift+Tab to plan mode, then ask.", "info");
+      ctx.ui.notify(planWidget(plan).join("\n"), "info");
+      return undefined;
+    },
+  });
+
   pi.registerCommand("mode", {
-    description: "Pick a mode: normal, plan, or one of your skills",
+    description: "Pick a mode: normal, plan, or one of your skills; 'model' uses the current model for this mode ('model clear' to stop)",
     handler: async (args, ctx) => {
       const wanted = args.trim();
+      if (wanted === "model" || wanted === "model clear") {
+        const name = modeName(current);
+        if (!loadServers(agentDir())) return ctx.ui.notify("Run /setup first.", "warning");
+        if (wanted === "model clear" || !ctx.model) {
+          setModeModel(agentDir(), name, undefined);
+          return ctx.ui.notify(`${name} mode no longer switches models.`, "info");
+        }
+        setModeModel(agentDir(), name, `${ctx.model.provider}/${ctx.model.id}`);
+        return ctx.ui.notify(`${name} mode will use ${ctx.model.id}.`, "info");
+      }
       if (wanted) {
         const mode = list.find((m) => modeName(m) === wanted);
         if (!mode) return ctx.ui.notify(`No mode "${wanted}". Modes: ${list.map(modeName).join(", ")}`, "warning");
@@ -107,7 +181,7 @@ export default function modes(pi: ExtensionAPI): void {
       const answer = await ctx.ui.select("Mode", labels);
       const index = answer ? labels.indexOf(answer) : -1;
       const mode = list[index];
-      if (mode) switchTo(mode, ctx);
+      if (mode) await switchTo(mode, ctx);
       return undefined;
     },
   });

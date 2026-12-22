@@ -67,3 +67,38 @@ test("bundled skills parse and come with descriptions", () => {
   assert.deepEqual(skills.map((s) => s.name).sort(), ["slides", "summarize", "translate"]);
   for (const s of skills) assert.ok(s.description.length > 20 && s.body.length > 100, s.name);
 });
+
+import { doneMarkers, extractSteps, markDone, planSection, planWidget } from "../extensions/modes/plan.ts";
+
+test("plan steps are read from the reply and ticked by [done N]", () => {
+  const reply = ["Intro", "", "Plan:", "1. **soma.py**: add divide", "2. test_soma.py: add TestDivide", "   - normal case", "3. Run the tests", "", "Confirm?"].join("\n");
+  const steps = extractSteps(reply);
+  assert.deepEqual(steps.map((s) => s.text), ["soma.py: add divide", "test_soma.py: add TestDivide", "Run the tests"]);
+  assert.deepEqual(doneMarkers("ok [done 1]\n[DONE 3]"), [1, 3]);
+  assert.equal(markDone(steps, [1, 3, 9]), true);
+  assert.equal(markDone(steps, [1]), false);
+  assert.match(planSection(steps), /1\. \(done\) soma\.py[\s\S]*2\. test_soma/);
+  const w = planWidget(steps);
+  assert.equal(w[0], "Plan 2/3");
+  assert.match(w[2] ?? "", /▸ 2\./);
+  markDone(steps, [2]);
+  assert.equal(planWidget(steps)[0], "Plan 3/3 complete");
+  assert.deepEqual(extractSteps("no plan here\n1. x"), []);
+});
+
+test("plan steps survive code blocks and indented details", () => {
+  const reply = ["Plano:", "", "1. **soma.py**: adicionar a função:", "  ```python", "  def potencia(a, b):", "      return a ** b", "  ```", "", "2. test_soma.py: TestPotencia", "", "3. Verificação: rodar os testes", "", "Confirma?"].join("\n");
+  assert.deepEqual(extractSteps(reply).map((s) => s.text), ["soma.py: adicionar a função:", "test_soma.py: TestPotencia", "Verificação: rodar os testes"]);
+});
+
+test("plan mode allows absolute paths inside the project", () => {
+  const root = process.cwd();
+  assert.equal(planBlocks("bash", { command: `ls -la ${root}` }, root), undefined);
+  assert.ok(planBlocks("bash", { command: "ls -la /etc" }, root));
+});
+
+import { plainText } from "../extensions/modes/plan.ts";
+
+test("plan text: bold and code marks removed, power operator kept", () => {
+  assert.equal(plainText("`soma.py`: retornar `a ** b`, **após** divide"), "soma.py: retornar a ** b, após divide");
+});

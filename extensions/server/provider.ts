@@ -26,16 +26,16 @@ export function maxOutputTokens(contextWindow: number): number {
  */
 export const RUNTIME_KEY_ENV = "CUBE4QWEN_RUNTIME_KEY";
 
-export function buildProvider(config: Cube4QwenConfig, info: ServerInfo, hasKey: boolean): ProviderConfig {
+export function buildProvider(config: Cube4QwenConfig, info: ServerInfo, hasKey: boolean, keyEnv = RUNTIME_KEY_ENV, label = "Cube4Qwen"): ProviderConfig {
   const contextWindow = info.contextWindow ?? FALLBACK_CONTEXT;
   const selected = config.model ?? info.models[0];
 
   return {
-    name: "Cube4Qwen",
+    name: label,
     baseUrl: config.server.baseUrl,
     api: "openai-completions",
     // Pi needs some key value; local servers without auth ignore it.
-    apiKey: hasKey ? `$${RUNTIME_KEY_ENV}` : "local",
+    apiKey: hasKey ? `$${keyEnv}` : "local",
     authHeader: hasKey,
     models: info.models.map((id) => {
       const isSelected = id === selected;

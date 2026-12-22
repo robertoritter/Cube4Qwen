@@ -1,4 +1,5 @@
-// Server extension: first-run setup, provider registration and the /cube4qwen status command.
+// Server extension: first-run setup, one Pi provider per configured server, switching
+// between servers, and the /cube4qwen status command.
 
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import type { Cube4QwenConfig, KeySource, ServerType } from "./config.ts";
@@ -7,34 +8,34 @@ import {
   DEFAULT_URLS,
   KEY_ENV,
   keyVariables,
-  loadConfig,
   normalizeBaseUrl,
   resolveKey,
-  saveConfig,
   saveStoredKey,
   SERVER_LABELS,
 } from "./config.ts";
 import { fetchContextSize, fetchModels, probeReasoning, ProbeError } from "./probe.ts";
 import type { Reasoning } from "./probe.ts";
 import type { ServerInfo } from "./provider.ts";
+import { buildProvider, FALLBACK_CONTEXT, PLACEHOLDER_MODEL, placeholderProvider, withThinkingOff } from "./provider.ts";
 import {
-  buildProvider,
-  FALLBACK_CONTEXT,
-  PLACEHOLDER_MODEL,
-  placeholderProvider,
-  PROVIDER_ID,
-  RUNTIME_KEY_ENV,
-  withThinkingOff,
-} from "./provider.ts";
+  emptyServers,
+  isServerName,
+  loadServers,
+  MAIN,
+  providerId,
+  runtimeKeyEnv,
+  saveServers,
+  serverOfProvider,
+  type ServersFile,
+} from "./servers.ts";
 import { packageVersion } from "../shared/version.ts";
 
 type Status =
-  | { state: "unconfigured" }
   | { state: "error"; config: Cube4QwenConfig; message: string }
   | { state: "ready"; config: Cube4QwenConfig; info: ServerInfo; model: string };
 
-function describeKey(source: KeySource): string {
-  if (process.env[KEY_ENV]?.trim()) return `from $${KEY_ENV}`;
+function describeKey(source: KeySource, name: string): string {
+  if (name === MAIN && process.env[KEY_ENV]?.trim()) return `from $${KEY_ENV}`;
   if (source.from === "stored") return "stored by Cube4Qwen (auth.json)";
   if (source.from === "env") return `from $${source.name}`;
   return "none";
@@ -46,168 +47,244 @@ function describeReasoning(r: Reasoning): string {
   return "server default (reasoning_effort not sent)";
 }
 
-/** Probes the server and registers the provider. Never throws. */
-async function connect(pi: ExtensionAPI, dir: string, config: Cube4QwenConfig, forceProbe = false): Promise<Status> {
-  const key = resolveKey(dir, config.server.key);
-  const source = config.server.key;
-  if (!key && source.from === "env") {
-    return { state: "error", config, message: `Environment variable ${source.name} is not set in this terminal.` };
-  }
-  if (!key && source.from === "stored") {
-    return { state: "error", config, message: "The stored API key is missing. Run /setup to enter it again." };
-  }
-  if (key) process.env[RUNTIME_KEY_ENV] = key;
-  else delete process.env[RUNTIME_KEY_ENV];
-  try {
-    const models = await fetchModels(config.server.baseUrl, key);
-    if (models.length === 0) return { state: "error", config, message: "The server lists no models." };
-    const model = config.model && models.includes(config.model) ? config.model : (models[0] as string);
-    const contextWindow = await fetchContextSize(config.server.baseUrl, key);
-
-    let reasoning: Reasoning;
-    if (!forceProbe && config.detected?.model === model) {
-      reasoning = config.detected.reasoning;
-    } else {
-      reasoning = await probeReasoning(config.server.baseUrl, model, key);
-      config = { ...config, model, detected: { model, reasoning } };
-      saveConfig(dir, config);
-    }
-
-    const info: ServerInfo = { models, contextWindow, reasoning };
-    pi.registerProvider(PROVIDER_ID, buildProvider({ ...config, model }, info, Boolean(key)));
-    return { state: "ready", config, info, model };
-  } catch (error) {
-    const message = error instanceof ProbeError ? error.message : `Unexpected error: ${(error as Error).message}`;
-    return { state: "error", config, message };
-  }
-}
-
-async function useModel(pi: ExtensionAPI, ctx: ExtensionContext, status: Status): Promise<void> {
-  if (status.state !== "ready") return;
-  if (ctx.model?.provider === PROVIDER_ID && ctx.model.id === status.model) return;
-  const model = ctx.modelRegistry.find(PROVIDER_ID, status.model);
-  if (model) await pi.setModel(model);
-}
-
-const PASTE = "Yes, I'll paste the key";
-const NO_KEY = "No, the server has no API key";
-
-/** Asks where the API key comes from. Returns undefined if the user cancels. */
-async function askKey(ctx: ExtensionContext, dir: string): Promise<KeySource | undefined> {
-  if (process.env[KEY_ENV]?.trim()) {
-    ctx.ui.notify(`Using the API key from $${KEY_ENV}.`, "info");
-    return { from: "none" };
-  }
-  const found = keyVariables().filter((name) => name !== RUNTIME_KEY_ENV);
-  const useVar = (name: string) => `Yes, use $${name} (already set in this terminal)`;
-  const options = [NO_KEY, ...found.map(useVar), PASTE];
-  const answer = await ctx.ui.select("Does your server require an API key?", options);
-  if (!answer) return undefined;
-  if (answer === NO_KEY) return { from: "none" };
-  const chosenVar = found.find((name) => answer === useVar(name));
-  if (chosenVar) return { from: "env", name: chosenVar };
-
-  const pasted = await ctx.ui.input("Paste the API key (stored only on this computer, readable by you alone)");
-  const value = pasted?.trim();
-  if (!value) return undefined;
-  saveStoredKey(dir, value);
-  return { from: "stored" };
-}
-
-async function runSetup(pi: ExtensionAPI, ctx: ExtensionContext, dir: string): Promise<Status | undefined> {
-  const types = Object.keys(SERVER_LABELS) as ServerType[];
-  const labels = types.map((t) => SERVER_LABELS[t]);
-  const chosen = await ctx.ui.select("Which model server do you use?", labels);
-  if (!chosen) return undefined;
-  const type = types[labels.indexOf(chosen)] as ServerType;
-
-  const urlInput = await ctx.ui.input(`Server URL (Enter for ${DEFAULT_URLS[type]})`, DEFAULT_URLS[type]);
-  if (urlInput === undefined) return undefined;
-  const baseUrl = normalizeBaseUrl(urlInput.trim() || DEFAULT_URLS[type]);
-
-  const key = await askKey(ctx, dir);
-  if (!key) return undefined;
-  const config: Cube4QwenConfig = { server: { type, baseUrl, key } };
-  ctx.ui.notify(`Connecting to ${baseUrl}...`, "info");
-  const status = await connect(pi, dir, config, true);
-  if (status.state === "error") {
-    saveConfig(dir, config);
-    ctx.ui.notify(`Saved, but the connection failed: ${status.message}`, "error");
-    return status;
-  }
-  if (status.state === "ready" && status.info.models.length > 1) {
-    const pick = await ctx.ui.select("Which model?", status.info.models);
-    if (pick && pick !== status.model) {
-      const again = await connect(pi, dir, { ...status.config, model: pick }, true);
-      await useModel(pi, ctx, again);
-      return again;
-    }
-  }
-  await useModel(pi, ctx, status);
-  return status;
-}
-
-function statusText(status: Status): string {
-  if (status.state === "unconfigured") return "Not configured. Run /setup.";
-  const server = `${SERVER_LABELS[status.config.server.type]} at ${status.config.server.baseUrl}`;
-  if (status.state === "error") return `${server}\nError: ${status.message}`;
-  const ctxSize = status.info.contextWindow ?? FALLBACK_CONTEXT;
-  const ctxNote = status.info.contextWindow ? "" : " (server did not report it; using default)";
-  return [
-    server,
-    `Model: ${status.model}`,
-    `Context: ${ctxSize.toLocaleString("en-US")} tokens${ctxNote}`,
-    `Reasoning levels: ${describeReasoning(status.info.reasoning)}`,
-    `API key: ${describeKey(status.config.server.key)}`,
-  ].join("\n");
-}
-
 export default async function server(pi: ExtensionAPI): Promise<void> {
   const dir = agentDir();
-  const saved = loadConfig(dir);
-  let status: Status = saved ? await connect(pi, dir, saved) : { state: "unconfigured" };
-  if (status.state !== "ready") pi.registerProvider(PROVIDER_ID, placeholderProvider(saved?.server.baseUrl ?? DEFAULT_URLS.llamacpp));
+  const file: ServersFile = loadServers(dir) ?? emptyServers();
+  const statuses = new Map<string, Status>();
 
-  // "/thinking off" really turns reasoning off (llama.cpp chat template switch).
+  /** Saves servers; mode-to-model choices are owned by the modes extension, so keep what is on disk. */
+  function persist(): void {
+    file.modeModels = loadServers(dir)?.modeModels ?? file.modeModels;
+    saveServers(dir, file);
+  }
+
+  /** Probes one server and registers its provider. Never throws. */
+  async function connect(name: string, config: Cube4QwenConfig, forceProbe = false): Promise<Status> {
+    const key = resolveKey(dir, config.server.key, process.env, name);
+    const source = config.server.key;
+    const keyEnv = runtimeKeyEnv(name);
+    let status: Status;
+    if (!key && source.from === "env") {
+      status = { state: "error", config, message: `Environment variable ${source.name} is not set in this terminal.` };
+    } else if (!key && source.from === "stored") {
+      status = { state: "error", config, message: "The stored API key is missing. Run /setup to enter it again." };
+    } else {
+      if (key) process.env[keyEnv] = key;
+      else delete process.env[keyEnv];
+      try {
+        const models = await fetchModels(config.server.baseUrl, key);
+        if (models.length === 0) throw new ProbeError(0, "The server lists no models.");
+        const model = config.model && models.includes(config.model) ? config.model : (models[0] as string);
+        const contextWindow = await fetchContextSize(config.server.baseUrl, key);
+        let reasoning: Reasoning;
+        if (!forceProbe && config.detected?.model === model) {
+          reasoning = config.detected.reasoning;
+        } else {
+          reasoning = await probeReasoning(config.server.baseUrl, model, key);
+          config = { ...config, model, detected: { model, reasoning } };
+          file.servers[name] = config;
+          persist();
+        }
+        const info: ServerInfo = { models, contextWindow, reasoning };
+        const label = name === MAIN ? "Cube4Qwen" : `Cube4Qwen (${name})`;
+        pi.registerProvider(providerId(name), buildProvider({ ...config, model }, info, Boolean(key), keyEnv, label));
+        status = { state: "ready", config, info, model };
+      } catch (error) {
+        const message = error instanceof ProbeError ? error.message : `Unexpected error: ${(error as Error).message}`;
+        status = { state: "error", config, message };
+      }
+    }
+    statuses.set(name, status);
+    return status;
+  }
+
+  async function useServer(ctx: ExtensionContext, name: string): Promise<boolean> {
+    const status = statuses.get(name);
+    if (status?.state !== "ready") return false;
+    const model = ctx.modelRegistry.find(providerId(name), status.model);
+    if (!model) return false;
+    if (ctx.model?.provider !== model.provider || ctx.model.id !== model.id) await pi.setModel(model);
+    if (file.active !== name) {
+      file.active = name;
+      persist();
+    }
+    return true;
+  }
+
+  await Promise.all(Object.entries(file.servers).map(([name, config]) => connect(name, config)));
+  if (![...statuses.values()].some((s) => s.state === "ready")) {
+    // Until a server answers, Pi gets a stand-in model instead of warning "No models available".
+    const base = file.servers[file.active]?.server.baseUrl ?? DEFAULT_URLS.llamacpp;
+    pi.registerProvider(providerId(MAIN), placeholderProvider(base));
+  }
+
+  // "/thinking off" really turns reasoning off on llama.cpp (chat template switch).
   pi.on("before_provider_request", (event, ctx) => {
-    if (ctx.model?.provider !== PROVIDER_ID || pi.getThinkingLevel() !== "off") return undefined;
-    if (status.state !== "ready" || status.config.server.type !== "llamacpp") return undefined;
+    const name = serverOfProvider(ctx.model?.provider);
+    if (!name || pi.getThinkingLevel() !== "off") return undefined;
+    const status = statuses.get(name);
+    if (status?.state !== "ready" || status.config.server.type !== "llamacpp") return undefined;
     return withThinkingOff(event.payload);
   });
 
-  // Requests before the server is connected would fail with a confusing network error.
   pi.on("before_agent_start", (_event, ctx) => {
     if (ctx.model?.id === PLACEHOLDER_MODEL && ctx.hasUI) ctx.ui.notify("Not connected to a model server yet. Run /setup.", "warning");
     return undefined;
   });
 
-  pi.on("session_start", async (_event, ctx) => {
-    if (!ctx.hasUI) {
-      if (status.state !== "ready") console.error(`Cube4Qwen: ${statusText(status)}`);
+  const PASTE = "Yes, I'll paste the key";
+  const NO_KEY = "No, the server has no API key";
+
+  async function askKey(ctx: ExtensionContext, name: string): Promise<KeySource | undefined> {
+    if (name === MAIN && process.env[KEY_ENV]?.trim()) {
+      ctx.ui.notify(`Using the API key from $${KEY_ENV}.`, "info");
+      return { from: "none" };
+    }
+    const found = keyVariables().filter((v) => !v.startsWith("CUBE4QWEN_RUNTIME_KEY"));
+    const useVar = (v: string) => `Yes, use $${v} (already set in this terminal)`;
+    const answer = await ctx.ui.select("Does your server require an API key?", [NO_KEY, ...found.map(useVar), PASTE]);
+    if (!answer) return undefined;
+    if (answer === NO_KEY) return { from: "none" };
+    const chosenVar = found.find((v) => answer === useVar(v));
+    if (chosenVar) return { from: "env", name: chosenVar };
+    const value = (await ctx.ui.input("Paste the API key (stored only on this computer, readable by you alone)"))?.trim();
+    if (!value) return undefined;
+    saveStoredKey(dir, value, name);
+    return { from: "stored" };
+  }
+
+  async function chooseName(ctx: ExtensionContext): Promise<string | undefined> {
+    const names = Object.keys(file.servers);
+    if (names.length === 0) return MAIN;
+    const NEW = "Add another server";
+    const answer = await ctx.ui.select("Set up which server?", [...names.map((n) => `Change "${n}"`), NEW]);
+    if (!answer) return undefined;
+    if (answer !== NEW) return names.find((n) => answer === `Change "${n}"`);
+    const typed = (await ctx.ui.input("Name for the new server (lowercase letters, digits, -)", ""))?.trim().toLowerCase();
+    if (!typed) return undefined;
+    if (!isServerName(typed) || typed in file.servers) {
+      ctx.ui.notify(`"${typed}" is not a valid new name.`, "error");
+      return undefined;
+    }
+    return typed;
+  }
+
+  async function runSetup(ctx: ExtensionContext, name: string): Promise<void> {
+    const types = Object.keys(SERVER_LABELS) as ServerType[];
+    const labels = types.map((t) => SERVER_LABELS[t]);
+    const chosen = await ctx.ui.select(`Which model server is "${name}"?`, labels);
+    if (!chosen) return;
+    const type = types[labels.indexOf(chosen)] as ServerType;
+    const urlInput = await ctx.ui.input(`Server URL (Enter for ${DEFAULT_URLS[type]})`, DEFAULT_URLS[type]);
+    if (urlInput === undefined) return;
+    const baseUrl = normalizeBaseUrl(urlInput.trim() || DEFAULT_URLS[type]);
+    const key = await askKey(ctx, name);
+    if (!key) return;
+
+    file.servers[name] = { server: { type, baseUrl, key } };
+    persist();
+    ctx.ui.notify(`Connecting to ${baseUrl}...`, "info");
+    let status = await connect(name, file.servers[name] as Cube4QwenConfig, true);
+    if (status.state === "error") {
+      ctx.ui.notify(`Saved, but the connection failed: ${status.message}`, "error");
       return;
     }
-    if (status.state === "unconfigured") {
+    if (status.info.models.length > 1) {
+      const pick = await ctx.ui.select("Which model?", status.info.models);
+      if (pick && pick !== status.model) status = await connect(name, { ...status.config, model: pick }, true);
+    }
+    await useServer(ctx, name);
+  }
+
+  function statusText(name: string): string {
+    const status = statuses.get(name);
+    if (!status) return `${name}: not configured`;
+    const where = `${SERVER_LABELS[status.config.server.type]} at ${status.config.server.baseUrl}`;
+    if (status.state === "error") return `${name}: ${where}\n  Error: ${status.message}`;
+    const ctxSize = status.info.contextWindow ?? FALLBACK_CONTEXT;
+    const ctxNote = status.info.contextWindow ? "" : " (server did not report it; using default)";
+    return [
+      `${name}${name === file.active ? " (active)" : ""}: ${where}`,
+      `  Model: ${status.model}`,
+      `  Context: ${ctxSize.toLocaleString("en-US")} tokens${ctxNote}`,
+      `  Reasoning levels: ${describeReasoning(status.info.reasoning)}`,
+      `  API key: ${describeKey(status.config.server.key, name)}`,
+    ].join("\n");
+  }
+
+  pi.on("session_start", async (_event, ctx) => {
+    const names = Object.keys(file.servers);
+    if (!ctx.hasUI) {
+      for (const n of names) if (statuses.get(n)?.state !== "ready") console.error(`Cube4Qwen: ${statusText(n)}`);
+      return;
+    }
+    if (names.length === 0) {
       ctx.ui.notify("Welcome to Cube4Qwen. Let's connect to your model server.", "info");
-      status = (await runSetup(pi, ctx, dir)) ?? status;
-    } else if (status.state === "error") {
-      ctx.ui.notify(`${statusText(status)}\nRun /setup to change the server.`, "error");
-    } else {
-      await useModel(pi, ctx, status);
+      await runSetup(ctx, MAIN);
+      return;
+    }
+    // Keep the model the session already uses if its server answered; otherwise the active one.
+    const current = serverOfProvider(ctx.model?.provider);
+    if (current && statuses.get(current)?.state === "ready") return;
+    if (!(await useServer(ctx, file.active))) {
+      const fallback = names.find((n) => statuses.get(n)?.state === "ready");
+      if (fallback) await useServer(ctx, fallback);
+      ctx.ui.notify(`${statusText(file.active)}\nRun /setup to change it${fallback ? `; using "${fallback}" for now` : ""}.`, "error");
     }
   });
 
   pi.registerCommand("setup", {
-    description: "Connect Cube4Qwen to a model server",
-    handler: async (_args, ctx) => {
-      status = (await runSetup(pi, ctx, dir)) ?? status;
-      ctx.ui.notify(statusText(status), status.state === "ready" ? "info" : "error");
+    description: "Connect Cube4Qwen to a model server, or add another one",
+    handler: async (args, ctx) => {
+      const wanted = args.trim().toLowerCase();
+      const name = wanted ? (isServerName(wanted) ? wanted : undefined) : await chooseName(ctx);
+      if (!name) return;
+      await runSetup(ctx, name);
+      ctx.ui.notify(statusText(name), statuses.get(name)?.state === "ready" ? "info" : "error");
+    },
+  });
+
+  pi.registerCommand("server", {
+    description: "Switch between your model servers; 'remove <name>' deletes one",
+    handler: async (args, ctx) => {
+      const [verb, target] = args.trim().split(/\s+/);
+      if (verb === "remove" && target) {
+        if (!(target in file.servers)) return ctx.ui.notify(`No server "${target}".`, "warning");
+        if (Object.keys(file.servers).length === 1) return ctx.ui.notify("That is the only server; use /setup to change it.", "warning");
+        delete file.servers[target];
+        statuses.delete(target);
+        if (file.active === target) file.active = Object.keys(file.servers)[0] as string;
+        persist();
+        return ctx.ui.notify(`Removed "${target}". Restart Cube4Qwen to drop it from /model.`, "info");
+      }
+      const names = Object.keys(file.servers);
+      if (names.length === 0) return ctx.ui.notify("No servers yet. Run /setup.", "info");
+      const label = (n: string) => {
+        const s = statuses.get(n);
+        const what = s?.state === "ready" ? s.model : `offline (${s?.message ?? "not connected"})`;
+        return `${n === serverOfProvider(ctx.model?.provider) ? "●" : " "} ${n}: ${what}`;
+      };
+      const ADD = "  + Add a server";
+      const answer = await ctx.ui.select("Model server", [...names.map(label), ADD]);
+      if (!answer) return;
+      if (answer === ADD) {
+        const name = await chooseName(ctx);
+        if (name) await runSetup(ctx, name);
+        return;
+      }
+      const name = names.find((n) => answer === label(n));
+      if (!name) return;
+      if (!(await useServer(ctx, name))) ctx.ui.notify(statusText(name), "error");
     },
   });
 
   pi.registerCommand("cube4qwen", {
-    description: "Show Cube4Qwen version, server, model, context size and reasoning levels",
+    description: "Show Cube4Qwen version and each server's model, context size and reasoning levels",
     handler: async (_args, ctx) => {
-      ctx.ui.notify(`Cube4Qwen ${packageVersion()}\n${statusText(status)}`, status.state === "error" ? "error" : "info");
+      const names = Object.keys(file.servers);
+      const body = names.length > 0 ? names.map(statusText).join("\n") : "Not configured. Run /setup.";
+      const anyError = names.some((n) => statuses.get(n)?.state !== "ready");
+      ctx.ui.notify(`Cube4Qwen ${packageVersion()}\n${body}`, anyError ? "warning" : "info");
     },
   });
 }

@@ -1,7 +1,8 @@
 // Permission rules. Pure functions: no Pi imports, easy to test.
 
 import { existsSync, realpathSync } from "node:fs";
-import { basename, dirname, isAbsolute, relative, resolve, sep } from "node:path";
+import { homedir } from "node:os";
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 
 /** Commands that run without asking: read-only inspection, tests and type checks. */
 const SAFE: RegExp[] = [
@@ -27,11 +28,22 @@ const DOWNLOADS =
   /(^|\s|;|&&|\|\|?)(curl|wget|npm (i|install|add|ci)|pnpm (i|install|add)|yarn (add|install)|bun (add|install|i)|pip3? install|uv (pip|add)|brew install|apt(-get)? install|cargo install|go install|git (clone|pull|fetch)|npx(?! tsc --noEmit))(\s|$)/;
 
 /** Arguments that point outside the project folder: absolute, home-relative or going up. */
-function pointsOutside(command: string): boolean {
+/**
+ * Arguments that point outside the project folder. Absolute and ~ paths count as outside
+ * unless they resolve inside the project root (when one is given); ".." always counts.
+ */
+function pointsOutside(command: string, root?: string): boolean {
   return command
     .split(/\s+/)
     .slice(1)
-    .some((arg) => /^["']?(\/|~|\.\.(\/|$))/.test(arg) || arg.includes("/../"));
+    .some((raw) => {
+      const arg = raw.replace(/^["']|["']$/g, "");
+      if (/^\.\.(\/|$)/.test(arg) || arg.includes("/../")) return true;
+      if (!/^(\/|~)/.test(arg)) return false;
+      if (!root) return true;
+      const path = arg.startsWith("~") ? join(homedir(), arg.slice(1)) : arg;
+      return !insideProject(root, path);
+    });
 }
 
 /** Redirections that only discard output or merge stderr into stdout. */
@@ -93,14 +105,14 @@ export function splitCommand(command: string): { segments: string[]; risky: bool
 const DESTRUCTIVE_FIND = /\bfind\b.*\s-(exec|execdir|delete|ok)\b/;
 
 /** Read-only commands and test runs, alone or joined by |, &&, || or ; (quotes respected). */
-export function isSafeCommand(command: string): boolean {
+export function isSafeCommand(command: string, root?: string): boolean {
   const { segments, risky } = splitCommand(command);
   if (risky) return false;
   return segments.every(
     (seg) =>
       seg !== "" &&
       !DESTRUCTIVE_FIND.test(seg) &&
-      !pointsOutside(seg) &&
+      !pointsOutside(seg, root) &&
       (SAFE.some((re) => re.test(seg)) || /^cd(\s|$)/.test(seg)),
   );
 }
@@ -150,7 +162,7 @@ export function stripCdToRoot(command: string, root: string): string {
 }
 
 /** Runners whose next word(s) say what is being run: "python3 -m unittest", "npm run build". */
-const TWO_WORD = new Set(["git", "npm", "pnpm", "yarn", "bun", "cargo", "go", "docker", "uv", "poetry", "make"]);
+const TWO_WORD = new Set(["node", "deno", "git", "npm", "pnpm", "yarn", "bun", "cargo", "go", "docker", "uv", "poetry", "make"]);
 
 /**
  * The kind of command an "always" answer covers, e.g. "python3 -m unittest" or "npm run build".
@@ -242,7 +254,7 @@ export function needsApproval(
     }
     const downloads = downloadsOrInstalls(command);
     const family = commandFamily(command);
-    if (!downloads && (isSafeCommand(command) || grants.all || grants.families.has(family))) return { ask: false };
+    if (!downloads && (isSafeCommand(command, root) || grants.all || grants.families.has(family))) return { ask: false };
     return {
       ask: true,
       kind: "command",

@@ -1,0 +1,74 @@
+// A plan being executed: its steps live outside the conversation, so compaction cannot
+// lose them, and the model marks progress with "[done N]".
+
+export interface Step {
+  text: string;
+  done: boolean;
+}
+
+/** Markdown bold and inline code markers removed; operators such as "**" are kept. */
+export function plainText(text: string): string {
+  // Odd parts are inline code: kept as written, only their backticks dropped.
+  return text
+    .split("`")
+    .map((part, i) => (i % 2 === 1 ? part : part.replace(/\*\*(\S(?:[^*\n]*?\S)?)\*\*/g, "$1")))
+    .join("")
+    .trim();
+}
+
+/** Numbered steps after a "Plan:" line. */
+export function extractSteps(text: string): Step[] {
+  const lines = text.replace(/\r\n/g, "\n").split("\n");
+  const start = lines.findIndex((l) => /^\s*(\*\*)?(plan|plano)(\*\*)?\s*:/i.test(l));
+  if (start < 0) return [];
+  const steps: Step[] = [];
+  let inCode = false;
+  for (const line of lines.slice(start + 1)) {
+    if (/^\s*```/.test(line)) {
+      inCode = !inCode;
+      continue;
+    }
+    if (inCode) continue;
+    const m = /^\s*(\d+)[.)]\s+(.+)$/.exec(line);
+    if (m?.[2]) steps.push({ text: plainText(m[2]), done: false });
+    // Details of a step are indented; plain text after the list ends it.
+    else if (steps.length > 0 && line.trim() !== "" && !/^\s/.test(line)) break;
+  }
+  return steps;
+}
+
+/** Step numbers the model marked as done, e.g. "[done 2]". */
+export function doneMarkers(text: string): number[] {
+  return [...text.matchAll(/\[done\s+(\d+)\]/gi)].map((m) => Number(m[1]));
+}
+
+export function markDone(steps: Step[], numbers: number[]): boolean {
+  let changed = false;
+  for (const n of numbers) {
+    const step = steps[n - 1];
+    if (step && !step.done) {
+      step.done = true;
+      changed = true;
+    }
+  }
+  return changed;
+}
+
+export function planSection(steps: Step[]): string {
+  return [
+    "You are executing the plan below, which the user approved. Work through the steps in order.",
+    "As soon as each step is finished and checked, write [done N] (N = its number) on its own line, before starting the next step. Do not save the markers for the end.",
+    ...steps.map((s, i) => `${i + 1}. ${s.done ? "(done) " : ""}${s.text}`),
+  ].join("\n");
+}
+
+export function planWidget(steps: Step[]): string[] {
+  const done = steps.filter((s) => s.done).length;
+  const next = steps.findIndex((s) => !s.done);
+  const lines = steps.map((s, i) => {
+    const mark = s.done ? "✓" : i === next ? "▸" : " ";
+    const text = s.text.length > 90 ? `${s.text.slice(0, 87)}…` : s.text;
+    return ` ${mark} ${i + 1}. ${text}`;
+  });
+  return [`Plan ${done}/${steps.length}${done === steps.length ? " complete" : ""}`, ...lines];
+}

@@ -182,3 +182,29 @@ test("cd into a project folder and syntax checks are safe", () => {
   assert.equal(isSafeCommand("cd src && rm -rf x"), false);
   assert.equal(isSafeCommand("node app.js"), false);
 });
+
+import { loadRules, rulesPath, saveRules } from "../extensions/permissions/store.ts";
+
+test("project rules live in the agent dir, keyed by project, and survive a reload", () => {
+  const base = mkdtempSync(join(tmpdir(), "c4q-rules-"));
+  try {
+    const project = join(base, "proj");
+    mkdirSync(project);
+    const file = rulesPath(join(base, "agent"), project);
+    assert.ok(file.startsWith(join(base, "agent", "projects")));
+    assert.notEqual(file, rulesPath(join(base, "agent"), join(base, "other")));
+    assert.deepEqual(loadRules(file, project).commands, []);
+    saveRules(file, { project, edits: true, commands: ["node -e", "python3 -m unittest", "node -e"] });
+    const back = loadRules(file, project);
+    assert.equal(back.edits, true);
+    assert.deepEqual(back.commands, ["node -e", "python3 -m unittest"]);
+    writeFileSync(file, "{broken");
+    assert.deepEqual(loadRules(file, project), { project, edits: false, commands: [] });
+  } finally {
+    rmSync(base, { recursive: true, force: true });
+  }
+});
+
+test("node -e is its own kind of command", () => {
+  assert.equal(commandFamily(`node -e "console.log(1)"`), "node -e");
+});

@@ -5,7 +5,8 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { agentDir, loadConfig, resolveKey } from "../server/config.ts";
+import { agentDir, resolveKey } from "../server/config.ts";
+import { loadServers } from "../server/servers.ts";
 import { distill, DistillError } from "./distill.ts";
 import type { Decisions, Sources } from "./select.ts";
 import { estimateTokens, findSources, hashText, pendingSources, readInstruction, selectContextFiles } from "./select.ts";
@@ -33,7 +34,10 @@ function shortPath(file: string): string {
 }
 
 async function condense(ctx: ExtensionContext, dir: string, file: string, decisions: Decisions): Promise<void> {
-  const config = loadConfig(dir);
+  // Condensing uses the active server.
+  const servers = loadServers(dir);
+  const name = servers?.active;
+  const config = name ? servers?.servers[name] : undefined;
   const model = config?.model ?? config?.detected?.model;
   if (!config || !model) return; // not connected yet: originals are used until next start
 
@@ -47,7 +51,7 @@ async function condense(ctx: ExtensionContext, dir: string, file: string, decisi
       {
         baseUrl: config.server.baseUrl,
         model,
-        apiKey: resolveKey(dir, config.server.key),
+        apiKey: resolveKey(dir, config.server.key, process.env, name),
         ...(config.detected ? { reasoning: config.detected.reasoning } : {}),
       },
       original,

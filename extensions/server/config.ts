@@ -72,19 +72,25 @@ function isServerType(value: unknown): value is ServerType {
   return typeof value === "string" && value in SERVER_LABELS;
 }
 
-/** Returns undefined when the file is missing or invalid. */
+/** One server's settings from parsed JSON; undefined when invalid. */
+export function parseProfile(raw: unknown): Cube4QwenConfig | undefined {
+  if (typeof raw !== "object" || raw === null) return undefined;
+  const r = raw as Partial<Cube4QwenConfig>;
+  const server = r.server;
+  if (!server || !isServerType(server.type) || typeof server.baseUrl !== "string") return undefined;
+  return {
+    server: { type: server.type, baseUrl: normalizeBaseUrl(server.baseUrl), key: parseKeySource(server) },
+    ...(typeof r.model === "string" ? { model: r.model } : {}),
+    ...(r.detected ? { detected: r.detected } : {}),
+  };
+}
+
+/** The single-server file of earlier versions. Returns undefined when the file is missing or invalid. */
 export function loadConfig(dir: string): Cube4QwenConfig | undefined {
   const file = configPath(dir);
   if (!existsSync(file)) return undefined;
   try {
-    const raw = JSON.parse(readFileSync(file, "utf8")) as Partial<Cube4QwenConfig>;
-    const server = raw.server;
-    if (!server || !isServerType(server.type) || typeof server.baseUrl !== "string") return undefined;
-    return {
-      server: { type: server.type, baseUrl: normalizeBaseUrl(server.baseUrl), key: parseKeySource(server) },
-      ...(typeof raw.model === "string" ? { model: raw.model } : {}),
-      ...(raw.detected ? { detected: raw.detected } : {}),
-    };
+    return parseProfile(JSON.parse(readFileSync(file, "utf8")));
   } catch {
     return undefined;
   }
@@ -114,25 +120,40 @@ export function authPath(dir: string): string {
   return join(dir, "auth.json");
 }
 
-export function saveStoredKey(dir: string, key: string): void {
-  mkdirSync(dir, { recursive: true });
-  writeFileSync(authPath(dir), `${JSON.stringify({ apiKey: key })}\n`, { mode: 0o600 });
-}
+type AuthFile = { apiKey?: string; keys?: Record<string, string> };
 
-export function loadStoredKey(dir: string): string | undefined {
+function readAuth(dir: string): AuthFile {
   try {
-    const raw = JSON.parse(readFileSync(authPath(dir), "utf8")) as { apiKey?: unknown };
-    return typeof raw.apiKey === "string" && raw.apiKey !== "" ? raw.apiKey : undefined;
+    const raw = JSON.parse(readFileSync(authPath(dir), "utf8")) as AuthFile;
+    return typeof raw === "object" && raw !== null ? raw : {};
   } catch {
-    return undefined;
+    return {};
   }
 }
 
-/** Resolves the key to use right now, or undefined when the server needs none. */
-export function resolveKey(dir: string, source: KeySource, env: NodeJS.ProcessEnv = process.env): string | undefined {
+/** Keys are stored per server; the main server keeps the original "apiKey" field. */
+export function saveStoredKey(dir: string, key: string, server = "main"): void {
+  mkdirSync(dir, { recursive: true });
+  const auth = readAuth(dir);
+  if (server === "main") auth.apiKey = key;
+  else auth.keys = { ...(auth.keys ?? {}), [server]: key };
+  writeFileSync(authPath(dir), `${JSON.stringify(auth)}\n`, { mode: 0o600 });
+}
+
+export function loadStoredKey(dir: string, server = "main"): string | undefined {
+  const auth = readAuth(dir);
+  const key = server === "main" ? auth.apiKey : auth.keys?.[server];
+  return typeof key === "string" && key !== "" ? key : undefined;
+}
+
+/**
+ * Resolves the key to use right now, or undefined when the server needs none.
+ * CUBE4QWEN_API_KEY overrides the main server's key only.
+ */
+export function resolveKey(dir: string, source: KeySource, env: NodeJS.ProcessEnv = process.env, server = "main"): string | undefined {
   const fixed = env[KEY_ENV]?.trim();
-  if (fixed) return fixed;
-  if (source.from === "stored") return loadStoredKey(dir);
+  if (fixed && server === "main") return fixed;
+  if (source.from === "stored") return loadStoredKey(dir, server);
   if (source.from === "env") return env[source.name]?.trim() || undefined;
   return undefined;
 }

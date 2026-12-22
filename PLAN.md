@@ -45,7 +45,7 @@ Each phase ends with tests and type-check passing.
 ## F4: cache-aware context (Qwen hybrid models)
 See docs/research-pain-points.md, item 1. On hybrid/recurrent models llama.cpp re-processes the whole prompt when earlier history changes.
 - [x] Keep the system prompt and earlier messages byte-stable between turns; no per-turn pruning (Pi already does this; our extensions compute their text once).
-- [ ] Compact only at a threshold, in one step; keep the plan/checklist outside the conversation so compaction does not lose it.
+- [x] Compact only at a threshold, in one step (Pi already does); keep the plan checklist outside the conversation so compaction does not lose it.
 - [x] Show prompt-cache hits per turn (Pi's footer: CH) and warn when a turn misses the cache unexpectedly (seen working in real use after a server restart).
 
 ## F5: reliability for small models
@@ -69,6 +69,13 @@ See docs/research-pain-points.md, item 1. On hybrid/recurrent models llama.cpp r
 - [x] Skills are written in English.
 - [x] First bundled skills: translate (with a project glossary), slides (one HTML file), summarize. The user's skill of the same name wins.
 - [x] Verified a skill mode on a real task (slides: a working slides.html).
+
+## F9: everyday comfort
+- [x] Permissions remembered per project ("always in this project"), stored in the agent dir, never in the project.
+- [x] Plan checklist pinned above the input, ticked by "[done N]"; /plan.
+- [x] Speed in the footer: tok/s and prompt time per turn.
+- [x] Several servers (/setup adds, /server switches), one Pi provider each; a model per mode (/mode model).
+- [ ] Verified on a real task.
 
 ## F8: release
 - [ ] README in English and Portuguese, UI translation, CI, npm publish with provenance.

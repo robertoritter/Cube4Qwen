@@ -45,7 +45,7 @@ export function planBlocks(toolName: string, input: Record<string, unknown>, roo
   if (toolName === "edit" || toolName === "write") return reason;
   if (toolName === "bash") {
     const command = typeof input.command === "string" ? stripCdToRoot(input.command, root) : "";
-    return isSafeCommand(command) ? undefined : reason;
+    return isSafeCommand(command, root) ? undefined : reason;
   }
   return undefined;
 }

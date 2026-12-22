@@ -10,11 +10,13 @@ Small local models run well when the agent around them stays out of the way: a s
 
 - **Small fixed context.** About 1.4k tokens before your first message (Pi's default is about 2.7k): a compact system prompt and shorter tool descriptions.
 - **Condensed instructions.** Your `AGENTS.md` or `CLAUDE.md` (any letter case) is condensed once by your own model, you review the result, and only the approved version is sent.
-- **Asks before acting.** Edits, new files and commands ask first. Read-only commands and test runs never ask. Downloads, installs and anything outside the project always ask. "Allow all edits" and "allow this kind of command" last for the session.
+- **Asks before acting.** Edits, new files and commands ask first. Read-only commands and test runs never ask. Downloads, installs and anything outside the project always ask. "Allow all edits" and "allow this kind of command" last for the session, or for good in this project (kept in your settings folder, never in the project, so a downloaded repository cannot pre-approve itself).
 - **`/undo` for a whole request.** Before each request the project folder is snapshotted in a separate git repository (your `.git` is never touched). `/undo` puts back everything the last request changed, including changes made by shell commands.
-- **Modes.** Shift+Tab cycles normal, plan and your skills. Plan mode only reads and proposes, then offers to execute. Any [Agent Skill](https://agentskills.io) can be a mode, loaded only when you pick it. Bundled: `translate` (with a project glossary), `slides` (one HTML file) and `summarize`.
+- **Modes.** Shift+Tab cycles normal, plan and your skills. Plan mode only reads and proposes, then offers to execute; the approved steps stay pinned above the input and are ticked as the model works, even if the conversation is compacted. Any [Agent Skill](https://agentskills.io) can be a mode, loaded only when you pick it. Bundled: `translate` (with a project glossary), `slides` (one HTML file) and `summarize`.
 - **Cache-friendly.** Nothing earlier in the conversation is rewritten, so hybrid models such as Qwen keep their prompt cache. A warning shows when a turn misses it.
 - **Fewer wasted steps.** The model is told which commands exist (`python3`, not `python`; BSD tools on macOS). Failed edits show the closest text with line numbers. A third identical tool call in a row is stopped.
+- **Several servers.** Add more model servers with `/setup`, switch with `/server`, and let a mode use its own model (`/mode model`), such as a faster model for debugging.
+- **Speed at a glance.** The footer shows the last turn's writing speed (tok/s) and how long the server took to read the prompt.
 - **Quiet by default.** Reasoning is collapsed (Ctrl+T shows it). No network access at startup.
 
 ## Requirements
@@ -41,9 +43,12 @@ Start it in a project folder and ask for what you need.
 | Shift+Tab | Next mode: normal, plan, skills |
 | `/mode` | Pick a mode from a list |
 | `/undo` | Undo everything the last request changed |
-| `/permissions` | What this session allows; `reset` asks again |
+| `/server` | Switch model servers, add one, or `remove <name>` |
+| `/plan` | The plan being executed; `clear` drops it |
+| `/mode model` | Use the current model whenever this mode is picked; `model clear` stops it |
+| `/permissions` | What is allowed; `reset` clears this session, `forget` clears this project's saved rules |
 | `/instructions` | Condensed instruction files; `redo` condenses again |
-| `/cube4qwen` | Server, model, context and key status |
+| `/cube4qwen` | Each server's model, context and key status |
 | `/thinking` | Reasoning level; `off` really turns reasoning off on llama.cpp |
 | Ctrl+T | Show or hide reasoning |
 
@@ -90,11 +95,13 @@ Modelos locais pequenos rendem bem quando o agente em volta não atrapalha: prom
 
 - **Contexto fixo pequeno.** Cerca de 1,4 mil tokens antes da sua primeira mensagem (o padrão do Pi é cerca de 2,7 mil): prompt de sistema compacto e descrições de ferramentas mais curtas.
 - **Instruções condensadas.** Seu `AGENTS.md` ou `CLAUDE.md` (com qualquer combinação de maiúsculas) é condensado uma vez pelo seu próprio modelo, você revisa o resultado, e só a versão aprovada é enviada.
-- **Pergunta antes de agir.** Edições, arquivos novos e comandos perguntam antes. Comandos de leitura e testes nunca perguntam. Downloads, instalações e qualquer coisa fora do projeto sempre perguntam. "Liberar todas as edições" e "liberar este tipo de comando" valem para a sessão.
+- **Pergunta antes de agir.** Edições, arquivos novos e comandos perguntam antes. Comandos de leitura e testes nunca perguntam. Downloads, instalações e qualquer coisa fora do projeto sempre perguntam. "Liberar todas as edições" e "liberar este tipo de comando" valem para a sessão, ou para sempre neste projeto (guardado na sua pasta de configuração, nunca no projeto, para que um repositório baixado não possa se pré-aprovar).
 - **`/undo` do pedido inteiro.** Antes de cada pedido, a pasta do projeto é guardada num repositório git separado (o seu `.git` nunca é tocado). O `/undo` desfaz tudo o que o último pedido mudou, inclusive mudanças feitas por comandos.
-- **Modos.** Shift+Tab alterna entre normal, plan e as suas skills. O plan só lê e propõe, e depois oferece executar. Qualquer [Agent Skill](https://agentskills.io) pode ser um modo, carregado só quando você o escolhe. Já vêm junto: `translate` (com glossário do projeto), `slides` (um arquivo HTML) e `summarize`.
+- **Modos.** Shift+Tab alterna entre normal, plan e as suas skills. O plan só lê e propõe, e depois oferece executar; os passos aprovados ficam fixos acima do campo de texto e são marcados conforme o modelo avança, mesmo se a conversa for compactada. Qualquer [Agent Skill](https://agentskills.io) pode ser um modo, carregado só quando você o escolhe. Já vêm junto: `translate` (com glossário do projeto), `slides` (um arquivo HTML) e `summarize`.
 - **Amigo do cache.** Nada do começo da conversa é reescrito, então modelos híbridos como o Qwen mantêm o cache do prompt. Um aviso aparece quando um turno perde o cache.
 - **Menos passos desperdiçados.** O modelo sabe quais comandos existem (`python3`, não `python`; ferramentas BSD no macOS). Edições que falham mostram o trecho mais parecido com os números das linhas. A terceira chamada idêntica seguida é interrompida.
+- **Vários servidores.** Adicione mais servidores de modelos com `/setup`, troque com `/server`, e deixe um modo usar o próprio modelo (`/mode model`), como um modelo mais rápido para depuração.
+- **Velocidade à vista.** O rodapé mostra a velocidade de escrita do último turno (tok/s) e quanto tempo o servidor levou para ler o prompt.
 - **Silencioso por padrão.** O raciocínio fica recolhido (Ctrl+T mostra). Nenhum acesso à rede na inicialização.
 
 ### Requisitos
@@ -121,9 +128,12 @@ Abra numa pasta de projeto e peça o que precisa.
 | Shift+Tab | Próximo modo: normal, plan, skills |
 | `/mode` | Escolher um modo numa lista |
 | `/undo` | Desfazer tudo o que o último pedido mudou |
-| `/permissions` | O que esta sessão libera; `reset` volta a perguntar |
+| `/server` | Trocar de servidor de modelos, adicionar um, ou `remove <nome>` |
+| `/plan` | O plano em execução; `clear` descarta |
+| `/mode model` | Usar o modelo atual sempre que este modo for escolhido; `model clear` desfaz |
+| `/permissions` | O que está liberado; `reset` limpa a sessão, `forget` apaga as regras salvas do projeto |
 | `/instructions` | Arquivos de instrução condensados; `redo` condensa de novo |
-| `/cube4qwen` | Servidor, modelo, contexto e chave |
+| `/cube4qwen` | Modelo, contexto e chave de cada servidor |
 | `/thinking` | Nível de raciocínio; `off` desliga o raciocínio de verdade no llama.cpp |
 | Ctrl+T | Mostrar ou esconder o raciocínio |
 
