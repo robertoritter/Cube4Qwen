@@ -97,16 +97,31 @@ export function piCliPath() {
 /**
  * Builds the argument list passed to Pi.
  * User arguments come last so they can override our defaults.
- * @param {{ extensions: string[], agentDir: string, userArgs: string[] }} options
+ * @param {{ extensions: string[], agentDir: string, userArgs: string[], systemPrompt?: string, skills?: boolean }} options
  * @returns {string[]}
  */
-export function buildPiArgs({ extensions, agentDir: dir, userArgs }) {
+export function buildPiArgs({ extensions, agentDir: dir, userArgs, systemPrompt, skills = false }) {
   const args = [];
   if (!userArgs.includes("--agent-dir")) args.push("--agent-dir", dir);
+  // Our compact prompt replaces Pi's default preamble, tool list, rules and docs section.
+  // Pi still appends AGENTS.md files, the model name and the working directory.
+  if (systemPrompt && !userArgs.includes("--system-prompt")) args.push("--system-prompt", systemPrompt);
+  // Skills installed for other tools are not loaded unless the user opts in.
+  if (!skills) args.push("--no-skills");
   // Only our extensions load by default; Pi's auto-discovered ones stay off.
   args.push("--no-extensions");
   for (const file of extensions) args.push("--extension", file);
   return [...args, ...userArgs];
+}
+
+/**
+ * Cube4Qwen's compact system prompt.
+ * @param {string} [root]
+ * @returns {string | undefined}
+ */
+export function readSystemPrompt(root = PACKAGE_ROOT) {
+  const file = join(root, "assets", "system-prompt.md");
+  return existsSync(file) ? readFileSync(file, "utf8").trim() : undefined;
 }
 
 /**
@@ -137,7 +152,13 @@ export function run(userArgs) {
   }
 
   const dir = agentDir();
-  const args = buildPiArgs({ extensions: bundledExtensions(), agentDir: dir, userArgs });
+  const args = buildPiArgs({
+    extensions: bundledExtensions(),
+    agentDir: dir,
+    userArgs,
+    systemPrompt: readSystemPrompt(),
+    skills: process.env.CUBE4QWEN_SKILLS === "1",
+  });
   const child = spawn(process.execPath, [piCliPath(), ...args], {
     stdio: "inherit",
     env: childEnv(process.env, dir),

@@ -34,7 +34,7 @@ test("finds only extension folders that have an index.ts, sorted", () => {
 
 test("builds Pi arguments with our defaults first and user arguments last", () => {
   const args = buildPiArgs({ extensions: ["/x/a.ts"], agentDir: "/home/u/.cube4qwen", userArgs: ["-p", "hi"] });
-  assert.deepEqual(args, ["--agent-dir", "/home/u/.cube4qwen", "--no-extensions", "--extension", "/x/a.ts", "-p", "hi"]);
+  assert.deepEqual(args, ["--agent-dir", "/home/u/.cube4qwen", "--no-skills", "--no-extensions", "--extension", "/x/a.ts", "-p", "hi"]);
 });
 
 test("respects a user-provided --agent-dir", () => {
@@ -57,4 +57,16 @@ test("child env: offline by default, downloads only when allowed", async () => {
   assert.equal(off.PI_OFFLINE, "1");
   assert.equal(off.CUBE4QWEN_AGENT_DIR, "/d");
   assert.equal(childEnv({ CUBE4QWEN_ALLOW_DOWNLOADS: "1" }, "/d").PI_OFFLINE, undefined);
+});
+
+test("passes our system prompt and keeps skills off unless asked", async () => {
+  const { readSystemPrompt } = await import("../src/launcher.mjs");
+  const prompt = readSystemPrompt();
+  assert.ok(prompt && prompt.startsWith("You are Cube4Qwen"));
+  const args = buildPiArgs({ extensions: [], agentDir: "/d", userArgs: [], systemPrompt: "P" });
+  assert.deepEqual(args.slice(2, 5), ["--system-prompt", "P", "--no-skills"]);
+  const withSkills = buildPiArgs({ extensions: [], agentDir: "/d", userArgs: [], skills: true });
+  assert.ok(!withSkills.includes("--no-skills"));
+  const own = buildPiArgs({ extensions: [], agentDir: "/d", userArgs: ["--system-prompt", "mine"], systemPrompt: "P" });
+  assert.ok(!own.includes("P"));
 });

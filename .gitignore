@@ -1,3 +1,4 @@
 node_modules/
 .cube4qwen/
 *.log
+.debug/
