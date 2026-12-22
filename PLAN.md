@@ -72,10 +72,10 @@ See docs/research-pain-points.md, item 1. On hybrid/recurrent models llama.cpp r
 
 ## F9: everyday comfort
 - [x] Permissions remembered per project ("always in this project"), stored in the agent dir, never in the project.
-- [x] Plan checklist pinned above the input, ticked by "[done N]"; /plan. A finished plan disappears 15 s after the run ends.
+- [x] Plan checklist pinned above the input, ticked by the plan_step tool (text markers were ignored by Qwen; the tool works step by step); /plan. A finished plan disappears 15 s after the run ends.
 - [x] Speed in the footer: tok/s and prompt time per turn.
 - [x] Several servers (/setup adds, /server switches), one Pi provider each; a model per mode (/mode model).
-- [ ] Verified on a real task.
+- [x] Verified on a real task: plan checklist ticked step by step, speed shown, /server and /cube4qwen. Still to check: an "always in this project" rule surviving a restart; a second server and /mode model.
 
 ## F8: release
 - [ ] README in English and Portuguese, UI translation, CI, npm publish with provenance.

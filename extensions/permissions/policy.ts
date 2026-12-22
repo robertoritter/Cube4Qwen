@@ -84,6 +84,13 @@ export function splitCommand(command: string): { segments: string[]; risky: bool
       cur += ch;
       continue;
     }
+    // $'...' is ANSI-C quoting (escapes such as \r), not a substitution.
+    if (ch === "$" && c[i + 1] === "'") {
+      quote = "'";
+      cur += "$'";
+      i++;
+      continue;
+    }
     const two = c.slice(i, i + 2);
     if (two === "&&" || two === "||") {
       segments.push(cur);

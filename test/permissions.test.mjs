@@ -225,3 +225,9 @@ test("cd into a project folder is dropped; multi-line python3 -c is its own kind
   assert.ok(need.ask && need.family === "python3 -c" && !need.exact);
   assert.equal(commandFamily("echo a > b"), "echo a > b");
 });
+
+test("$'...' quoting is not a substitution", () => {
+  assert.equal(isSafeCommand("grep -c $'\\r' rotas/x.py; cat rotas/x.py"), true);
+  assert.equal(isSafeCommand("echo $(id)"), false);
+  assert.equal(isSafeCommand("echo $HOME"), false);
+});

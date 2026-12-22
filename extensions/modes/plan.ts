@@ -8,11 +8,13 @@ export interface Step {
 
 /** Markdown bold and inline code markers removed; operators such as "**" are kept. */
 export function plainText(text: string): string {
-  // Odd parts are inline code: kept as written, only their backticks dropped.
-  return text
-    .split("`")
-    .map((part, i) => (i % 2 === 1 ? part : part.replace(/\*\*(\S(?:[^*\n]*?\S)?)\*\*/g, "$1")))
-    .join("")
+  // Inline code is set aside first, so "**" inside it (a power operator) is never touched
+  // and bold may wrap code: **Create `x.py`**.
+  const code: string[] = [];
+  const masked = text.replace(/`([^`\n]*)`/g, (_m, inner: string) => `\u0000${code.push(inner) - 1}\u0000`);
+  return masked
+    .replace(/\*\*(\S(?:[^*\n]*?\S)?)\*\*/g, "$1")
+    .replace(/\u0000(\d+)\u0000/g, (_m, i: string) => code[Number(i)] ?? "")
     .trim();
 }
 

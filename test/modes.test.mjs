@@ -102,3 +102,7 @@ import { plainText } from "../extensions/modes/plan.ts";
 test("plan text: bold and code marks removed, power operator kept", () => {
   assert.equal(plainText("`soma.py`: retornar `a ** b`, **após** divide"), "soma.py: retornar a ** b, após divide");
 });
+
+test("plan text: bold around inline code", () => {
+  assert.equal(plainText("**Novo arquivo `rotas/csv_export.py`**: função `a ** b`"), "Novo arquivo rotas/csv_export.py: função a ** b");
+});
