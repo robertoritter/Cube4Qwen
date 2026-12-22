@@ -1,0 +1,44 @@
+{
+  "name": "cube4qwen",
+  "version": "0.0.1",
+  "description": "A lean, interactive coding agent for local Qwen models, built on Pi.",
+  "license": "MIT",
+  "type": "module",
+  "bin": {
+    "cube4qwen": "bin/cube4qwen.mjs"
+  },
+  "files": [
+    "bin/",
+    "src/",
+    "extensions/",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=22.19.0"
+  },
+  "keywords": [
+    "pi-package",
+    "coding-agent",
+    "qwen",
+    "llama.cpp",
+    "local-llm"
+  ],
+  "pi": {
+    "extensions": [
+      "extensions/*/index.ts"
+    ]
+  },
+  "scripts": {
+    "start": "node bin/cube4qwen.mjs",
+    "test": "node --test \"test/**/*.test.mjs\"",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@earendil-works/pi-coding-agent": "1.11.0"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "typescript": "^7.1.2"
+  }
+}

@@ -1,0 +1,148 @@
+// Launcher: starts Pi with Cube4Qwen's bundled extensions and its own config directory.
+// Kept as plain JavaScript (with JSDoc types) because Node does not strip TypeScript
+// types for files inside node_modules, which is where a global npm install puts us.
+
+import { spawn } from "node:child_process";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { constants, homedir } from "node:os";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+export const MIN_NODE = [22, 19, 0];
+
+/** Root folder of the installed cube4qwen package. */
+export const PACKAGE_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+
+/**
+ * @param {string} version e.g. "v22.24.0"
+ * @param {number[]} [minimum]
+ * @returns {boolean}
+ */
+export function nodeIsSupported(version, minimum = MIN_NODE) {
+  const parts = version.replace(/^v/, "").split(".").map(Number);
+  for (let i = 0; i < minimum.length; i++) {
+    const have = parts[i] ?? 0;
+    const need = minimum[i] ?? 0;
+    if (have !== need) return have > need;
+  }
+  return true;
+}
+
+/**
+ * Directory where Cube4Qwen keeps its settings, sessions and model config.
+ * Separate from Pi's own ~/.pi/agent so the two never interfere.
+ * @param {NodeJS.ProcessEnv} [env]
+ * @returns {string}
+ */
+export function agentDir(env = process.env) {
+  const custom = env.CUBE4QWEN_HOME?.trim();
+  return custom ? resolve(custom) : join(homedir(), ".cube4qwen");
+}
+
+/**
+ * Bundled extensions: every extensions/<name>/index.ts, in name order.
+ * @param {string} [root]
+ * @returns {string[]}
+ */
+export function bundledExtensions(root = PACKAGE_ROOT) {
+  const dir = join(root, "extensions");
+  if (!existsSync(dir)) return [];
+  return readdirSync(dir, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory())
+    .map((entry) => join(dir, entry.name, "index.ts"))
+    .filter((file) => existsSync(file))
+    .sort();
+}
+
+/**
+ * Walks up from a file to the folder holding the package.json with the given name.
+ * @param {string} file
+ * @param {string} name
+ * @returns {string}
+ */
+export function findPackageRoot(file, name) {
+  let dir = dirname(file);
+  while (true) {
+    const candidate = join(dir, "package.json");
+    if (existsSync(candidate)) {
+      /** @type {{ name?: string }} */
+      const pkg = JSON.parse(readFileSync(candidate, "utf8"));
+      if (pkg.name === name) return dir;
+    }
+    const parent = dirname(dir);
+    if (parent === dir) throw new Error(`Could not find the root of package ${name}.`);
+    dir = parent;
+  }
+}
+
+const PI_PACKAGE = "@earendil-works/pi-coding-agent";
+
+/**
+ * Path of Pi's CLI script, resolved from our own dependency.
+ * Pi's package.json is not in its "exports", so we resolve its ESM entry
+ * and walk up to the package root.
+ * @returns {string}
+ */
+export function piCliPath() {
+  // Pi exports only an ESM entry, so resolve it the way an import would.
+  const entry = fileURLToPath(import.meta.resolve(PI_PACKAGE));
+  const root = findPackageRoot(entry, PI_PACKAGE);
+  /** @type {{ bin?: string | Record<string, string> }} */
+  const pkg = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
+  const bin = typeof pkg.bin === "string" ? pkg.bin : pkg.bin?.pi;
+  if (!bin) throw new Error("Could not find Pi's CLI entry in its package.json.");
+  return join(root, bin);
+}
+
+/**
+ * Builds the argument list passed to Pi.
+ * User arguments come last so they can override our defaults.
+ * @param {{ extensions: string[], agentDir: string, userArgs: string[] }} options
+ * @returns {string[]}
+ */
+export function buildPiArgs({ extensions, agentDir: dir, userArgs }) {
+  const args = [];
+  if (!userArgs.includes("--agent-dir")) args.push("--agent-dir", dir);
+  // Only our extensions load by default; Pi's auto-discovered ones stay off.
+  args.push("--no-extensions");
+  for (const file of extensions) args.push("--extension", file);
+  return [...args, ...userArgs];
+}
+
+/**
+ * @param {string[]} userArgs
+ * @returns {Promise<number>} exit code
+ */
+export function run(userArgs) {
+  if (!nodeIsSupported(process.version)) {
+    console.error(`Cube4Qwen needs Node.js ${MIN_NODE.join(".")} or newer (found ${process.version}).`);
+    return Promise.resolve(1);
+  }
+
+  const args = buildPiArgs({ extensions: bundledExtensions(), agentDir: agentDir(), userArgs });
+  const child = spawn(process.execPath, [piCliPath(), ...args], {
+    stdio: "inherit",
+    env: { ...process.env, PI_SKIP_VERSION_CHECK: "1" },
+  });
+
+  // Ctrl+C reaches Pi directly from the terminal (same process group), so the
+  // launcher only ignores it. Signals aimed at the launcher itself are relayed.
+  const ignore = () => {};
+  /** @type {NodeJS.Signals[]} */
+  const relayed = ["SIGTERM", "SIGHUP"];
+  const relay = (/** @type {NodeJS.Signals} */ signal) => child.kill(signal);
+  process.on("SIGINT", ignore);
+  for (const signal of relayed) process.on(signal, relay);
+
+  return new Promise((resolveExit) => {
+    child.on("exit", (code, signal) => {
+      process.off("SIGINT", ignore);
+      for (const s of relayed) process.off(s, relay);
+      resolveExit(code ?? (signal ? 128 + (constants.signals[signal] ?? 0) : 1));
+    });
+    child.on("error", (error) => {
+      console.error(`Failed to start Pi: ${error.message}`);
+      resolveExit(1);
+    });
+  });
+}

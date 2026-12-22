@@ -1,0 +1,52 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { agentDir, buildPiArgs, bundledExtensions, nodeIsSupported } from "../src/launcher.mjs";
+
+test("checks the minimum Node version", () => {
+  assert.equal(nodeIsSupported("v22.19.0"), true);
+  assert.equal(nodeIsSupported("v22.24.1"), true);
+  assert.equal(nodeIsSupported("v26.13.0"), true);
+  assert.equal(nodeIsSupported("v22.18.9"), false);
+  assert.equal(nodeIsSupported("v20.11.0"), false);
+});
+
+test("uses ~/.cube4qwen unless CUBE4QWEN_HOME is set", () => {
+  assert.match(agentDir({}), /\.cube4qwen$/);
+  assert.equal(agentDir({ CUBE4QWEN_HOME: "/tmp/c4q" }), "/tmp/c4q");
+});
+
+test("finds only extension folders that have an index.ts, sorted", () => {
+  const root = mkdtempSync(join(tmpdir(), "c4q-"));
+  try {
+    for (const name of ["zeta", "alpha", "empty"]) mkdirSync(join(root, "extensions", name), { recursive: true });
+    writeFileSync(join(root, "extensions", "zeta", "index.ts"), "");
+    writeFileSync(join(root, "extensions", "alpha", "index.ts"), "");
+    writeFileSync(join(root, "extensions", "loose.ts"), "");
+    const found = bundledExtensions(root).map((f) => f.slice(root.length));
+    assert.deepEqual(found, ["/extensions/alpha/index.ts", "/extensions/zeta/index.ts"]);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("builds Pi arguments with our defaults first and user arguments last", () => {
+  const args = buildPiArgs({ extensions: ["/x/a.ts"], agentDir: "/home/u/.cube4qwen", userArgs: ["-p", "hi"] });
+  assert.deepEqual(args, ["--agent-dir", "/home/u/.cube4qwen", "--no-extensions", "--extension", "/x/a.ts", "-p", "hi"]);
+});
+
+test("respects a user-provided --agent-dir", () => {
+  const args = buildPiArgs({ extensions: [], agentDir: "/default", userArgs: ["--agent-dir", "/mine"] });
+  assert.ok(!args.includes("/default"));
+  assert.deepEqual(args.slice(-2), ["--agent-dir", "/mine"]);
+});
+
+test("resolves Pi's CLI from the installed dependency", async () => {
+  const { existsSync } = await import("node:fs");
+  const { piCliPath } = await import("../src/launcher.mjs");
+  const cli = piCliPath();
+  assert.match(cli, /pi-coding-agent[\\/]dist[\\/]bundle[\\/]cli\.js$/);
+  assert.ok(existsSync(cli));
+});
