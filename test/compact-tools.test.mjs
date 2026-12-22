@@ -57,13 +57,16 @@ test("payloads without tools pass through", () => {
   assert.equal(compactTools(null), null);
 });
 
-test("on a real Pi request dump, tool text shrinks by at least 40%", () => {
+test("on a real Pi request dump, tool text shrinks by at least 40%", (t) => {
   let dump;
   try {
     dump = JSON.parse(readFileSync(".debug/request.json", "utf8"));
   } catch {
-    return; // no local dump available (e.g. CI)
+    return t.skip("no local dump (e.g. CI)");
   }
+  /** @type {any} */
+  const edit = dump.tools?.find((/** @type {any} */ x) => x.function?.name === "edit");
+  if (edit?.function?.description === SHORT.edit?.description) return t.skip("dump already has the short descriptions");
   const before = JSON.stringify(dump.tools).length;
   /** @type {any} */
   const out = compactTools(dump);

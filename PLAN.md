@@ -43,9 +43,9 @@ Each phase ends with tests and type-check passing.
 
 ## F4: cache-aware context (Qwen hybrid models)
 See docs/research-pain-points.md, item 1. On hybrid/recurrent models llama.cpp re-processes the whole prompt when earlier history changes.
-- [ ] Keep the system prompt and earlier messages byte-stable between turns; no per-turn pruning.
+- [x] Keep the system prompt and earlier messages byte-stable between turns; no per-turn pruning (Pi already does this; our extensions compute their text once).
 - [ ] Compact only at a threshold, in one step; keep the plan/checklist outside the conversation so compaction does not lose it.
-- [ ] Show prompt-cache hits per turn and warn when a turn misses the cache (prefill time).
+- [x] Show prompt-cache hits per turn (Pi's footer: CH) and warn when a turn misses the cache unexpectedly.
 
 ## F5: reliability for small models
 - [ ] Loop breaker: 3 identical tool calls in a row get a synthetic "change approach or stop" result.
