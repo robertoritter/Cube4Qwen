@@ -1,7 +1,7 @@
 // Decides which instruction files reach the model, and in which form. No Pi imports: easy to test.
 
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 
 /** Same file names Pi looks for, in the same order. */
@@ -38,16 +38,43 @@ export function estimateTokens(text: string): number {
   return Math.ceil(text.length / 4);
 }
 
+function isFile(file: string): boolean {
+  try {
+    return existsSync(file) && statSync(file).isFile();
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * The instruction file in a folder: the usual names first, then any spelling of them
+ * (agents.md, Claude.md), which matters on case-sensitive file systems such as Linux.
+ */
 export function findInstructionFile(dir: string): string | undefined {
   for (const name of CANDIDATES) {
     const file = join(dir, name);
-    try {
-      if (existsSync(file) && statSync(file).isFile()) return file;
-    } catch {
-      // unreadable: skip
-    }
+    if (isFile(file)) return file;
+  }
+  let entries: string[];
+  try {
+    entries = readdirSync(dir);
+  } catch {
+    return undefined;
+  }
+  for (const wanted of ["agents.override.md", "agents.md", "claude.md"]) {
+    const match = entries.find((e) => e.toLowerCase() === wanted);
+    if (match && isFile(join(dir, match))) return join(dir, match);
   }
   return undefined;
+}
+
+/** The same path however it was spelled (case, symlinks); falls back to resolve(). */
+export function canonical(path: string): string {
+  try {
+    return realpathSync.native(path);
+  } catch {
+    return resolve(path);
+  }
 }
 
 /** Nearest folder with a .git entry, searching up to (not past) home. Falls back to cwd. */
@@ -113,19 +140,32 @@ export function selectContextFiles(
   decisions: Decisions,
   keepOthers = false,
 ): ContextFile[] {
-  const wanted = new Set([sources.manual, sources.personal, sources.project].filter(Boolean).map((p) => resolve(p as string)));
+  const wanted = [sources.manual, sources.personal, sources.project].filter((p): p is string => Boolean(p));
+  const wantedKeys = new Set(wanted.map(canonical));
+  const seen = new Set<string>();
   const out: ContextFile[] = [];
-  for (const file of files) {
-    const path = resolve(file.path);
-    if (!wanted.has(path)) {
-      if (keepOthers) out.push(file);
-      continue;
-    }
-    const decision = decisions[path];
+  const use = (file: ContextFile, key: string): void => {
+    seen.add(key);
+    const decision = decisions[resolve(file.path)] ?? decisions[key];
     if (decision?.mode === "condensed" && decision.summary && decision.hash === hashText(file.content)) {
       out.push({ path: `${file.path} (condensed by Cube4Qwen)`, content: decision.summary });
     } else {
       out.push(file);
+    }
+  };
+  for (const file of files) {
+    const key = canonical(file.path);
+    if (wantedKeys.has(key)) use(file, key);
+    else if (keepOthers) out.push(file);
+  }
+  // Files Pi did not pick up itself, such as a lowercase agents.md on Linux.
+  for (const path of wanted) {
+    const key = canonical(path);
+    if (seen.has(key)) continue;
+    try {
+      use({ path, content: readInstruction(path) }, key);
+    } catch {
+      // unreadable: skip
     }
   }
   return out;

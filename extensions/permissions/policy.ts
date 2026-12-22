@@ -10,6 +10,10 @@ const SAFE: RegExp[] = [
   /^npm (test|run (test|typecheck|lint|check))(\s|$)/,
   /^(npx )?tsc --noEmit(\s|$)/,
   /^node --test(\s|$)/,
+  // Syntax checks: parse the file, run nothing.
+  /^node (--check|-c) /,
+  /^(python3?|\.venv\/bin\/python3?) -m (py_compile|compileall)(\s|$)/,
+  /^(ba|z)?sh -n /,
   /^(python3?|\.venv\/bin\/python3?) -m (pytest|unittest)(\s|$)/,
   /^(\.venv\/bin\/)?pytest(\s|$)/,
   /^(cargo (test|check|clippy)|go (test|vet))(\s|$)/,
@@ -93,7 +97,11 @@ export function isSafeCommand(command: string): boolean {
   const { segments, risky } = splitCommand(command);
   if (risky) return false;
   return segments.every(
-    (seg) => seg !== "" && !DESTRUCTIVE_FIND.test(seg) && !pointsOutside(seg) && SAFE.some((re) => re.test(seg)),
+    (seg) =>
+      seg !== "" &&
+      !DESTRUCTIVE_FIND.test(seg) &&
+      !pointsOutside(seg) &&
+      (SAFE.some((re) => re.test(seg)) || /^cd(\s|$)/.test(seg)),
   );
 }
 

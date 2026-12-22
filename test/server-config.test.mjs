@@ -129,3 +129,18 @@ test("offers variables that look like API keys and are set", () => {
     "OPENAI_API_KEY",
   ]);
 });
+
+import { PLACEHOLDER_MODEL, placeholderProvider, withThinkingOff } from "../extensions/server/provider.ts";
+
+test("placeholder provider has one clearly named model", () => {
+  const p = placeholderProvider("http://127.0.0.1:8080/v1");
+  assert.equal(p.models?.length, 1);
+  assert.equal(p.models?.[0]?.id, PLACEHOLDER_MODEL);
+});
+
+test("thinking off adds the chat-template switch, keeping other kwargs", () => {
+  assert.deepEqual(withThinkingOff({ model: "m" }), { model: "m", chat_template_kwargs: { enable_thinking: false } });
+  assert.deepEqual(withThinkingOff({ chat_template_kwargs: { a: 1 } }), { chat_template_kwargs: { a: 1, enable_thinking: false } });
+  const withEffort = { reasoning_effort: "low" };
+  assert.equal(withThinkingOff(withEffort), withEffort);
+});

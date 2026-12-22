@@ -40,7 +40,14 @@ async function ask(ctx: ExtensionContext, need: Ask, grants: Grants): Promise<{ 
   }
   if (answer === NO_WHY) {
     const why = (await ctx.ui.input("Why? (sent to the model)"))?.trim();
-    if (why) return { allowed: false, reason: `The user denied this action and said: "${why}". Adjust your plan.` };
+    if (why) {
+      return {
+        allowed: false,
+        reason:
+          `The user denied this exact action and said: "${why}". Do what they said: a different action that ` +
+          "follows it is fine (it will be asked again). If their intent is unclear, ask them before choosing another way.",
+      };
+    }
   }
   return { allowed: false, reason: "The user denied this action. Do not retry it; take another way or ask the user." };
 }

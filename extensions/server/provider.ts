@@ -59,3 +59,43 @@ export function buildProvider(config: Cube4QwenConfig, info: ServerInfo, hasKey:
     }),
   };
 }
+
+/**
+ * Stands in until the server is connected, so Pi starts with a model and does not warn
+ * "No models available" while first-run setup is still asking questions.
+ */
+export const PLACEHOLDER_MODEL = "not-connected";
+
+export function placeholderProvider(baseUrl: string): ProviderConfig {
+  return {
+    name: "Cube4Qwen",
+    baseUrl,
+    api: "openai-completions",
+    apiKey: "local",
+    authHeader: false,
+    models: [
+      {
+        id: PLACEHOLDER_MODEL,
+        name: "not connected (run /setup)",
+        reasoning: false,
+        input: ["text"],
+        contextWindow: FALLBACK_CONTEXT,
+        maxTokens: maxOutputTokens(FALLBACK_CONTEXT),
+        cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+        compat: { supportsDeveloperRole: false, supportsReasoningEffort: false, maxTokensField: "max_tokens" },
+      },
+    ],
+  };
+}
+
+/**
+ * Pi sends nothing when thinking is "off", so the server keeps its default (thinking on).
+ * llama.cpp turns thinking off through the chat template instead.
+ */
+export function withThinkingOff(payload: unknown): unknown {
+  if (typeof payload !== "object" || payload === null || Array.isArray(payload)) return payload;
+  const p = payload as Record<string, unknown>;
+  if (p.reasoning_effort !== undefined) return payload;
+  const kwargs = typeof p.chat_template_kwargs === "object" && p.chat_template_kwargs !== null ? p.chat_template_kwargs : {};
+  return { ...p, chat_template_kwargs: { ...kwargs, enable_thinking: false } };
+}

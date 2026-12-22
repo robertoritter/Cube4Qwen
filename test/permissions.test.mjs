@@ -172,3 +172,13 @@ test("the slides template has the placeholder exactly once", () => {
   assert.equal(t.split("<!-- SLIDES -->").length, 2);
   assert.equal(t.split('<html lang="en">').length, 2);
 });
+
+test("cd into a project folder and syntax checks are safe", () => {
+  assert.equal(isSafeCommand("cd calculadora-graficos && node --check app.js && echo SYNTAX_OK"), true);
+  assert.equal(isSafeCommand("python3 -m py_compile soma.py"), true);
+  assert.equal(isSafeCommand("bash -n run.sh"), true);
+  assert.equal(isSafeCommand("cd /tmp && ls"), false);
+  assert.equal(isSafeCommand("cd .. && ls"), false);
+  assert.equal(isSafeCommand("cd src && rm -rf x"), false);
+  assert.equal(isSafeCommand("node app.js"), false);
+});

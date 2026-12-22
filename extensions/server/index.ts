@@ -17,7 +17,15 @@ import {
 import { fetchContextSize, fetchModels, probeReasoning, ProbeError } from "./probe.ts";
 import type { Reasoning } from "./probe.ts";
 import type { ServerInfo } from "./provider.ts";
-import { buildProvider, FALLBACK_CONTEXT, PROVIDER_ID, RUNTIME_KEY_ENV } from "./provider.ts";
+import {
+  buildProvider,
+  FALLBACK_CONTEXT,
+  PLACEHOLDER_MODEL,
+  placeholderProvider,
+  PROVIDER_ID,
+  RUNTIME_KEY_ENV,
+  withThinkingOff,
+} from "./provider.ts";
 import { packageVersion } from "../shared/version.ts";
 
 type Status =
@@ -158,6 +166,20 @@ export default async function server(pi: ExtensionAPI): Promise<void> {
   const dir = agentDir();
   const saved = loadConfig(dir);
   let status: Status = saved ? await connect(pi, dir, saved) : { state: "unconfigured" };
+  if (status.state !== "ready") pi.registerProvider(PROVIDER_ID, placeholderProvider(saved?.server.baseUrl ?? DEFAULT_URLS.llamacpp));
+
+  // "/thinking off" really turns reasoning off (llama.cpp chat template switch).
+  pi.on("before_provider_request", (event, ctx) => {
+    if (ctx.model?.provider !== PROVIDER_ID || pi.getThinkingLevel() !== "off") return undefined;
+    if (status.state !== "ready" || status.config.server.type !== "llamacpp") return undefined;
+    return withThinkingOff(event.payload);
+  });
+
+  // Requests before the server is connected would fail with a confusing network error.
+  pi.on("before_agent_start", (_event, ctx) => {
+    if (ctx.model?.id === PLACEHOLDER_MODEL && ctx.hasUI) ctx.ui.notify("Not connected to a model server yet. Run /setup.", "warning");
+    return undefined;
+  });
 
   pi.on("session_start", async (_event, ctx) => {
     if (!ctx.hasUI) {

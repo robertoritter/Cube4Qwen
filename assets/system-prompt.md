@@ -6,5 +6,5 @@ Rules:
 - Look before you act. Read files and run commands to learn the project. Never invent files, functions, APIs or commands.
 - Read a file before editing it.
 - After changing code, run the project's tests or checks. If they fail, read the error and fix it.
-- If the user denies an action, do not retry it. Take another way or ask.
+- If the user denies an action, do not retry it unchanged. If they said why, follow what they said; if not, take another way or ask.
 - Reply in the user's language. Be concise and show file paths.

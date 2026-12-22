@@ -120,3 +120,22 @@ test("distill sends the file and returns the model's text without fences", async
 test("strips only a wrapping fence", () => {
   assert.equal(stripFence("- a\n```js\nx\n```"), "- a\n```js\nx\n```");
 });
+
+import { canonical, findInstructionFile as findFile, selectContextFiles as select } from "../extensions/instructions/select.ts";
+
+test("lowercase instruction files are found and added when Pi missed them", () => {
+  const dir = mkdtempSync(join(tmpdir(), "c4q-lower-"));
+  try {
+    writeFileSync(join(dir, "agents.md"), "Use tabs.");
+    const found = findFile(dir);
+    assert.ok(found && canonical(found).toLowerCase().endsWith("agents.md"));
+    const out = select([], { project: found }, {});
+    assert.equal(out.length, 1);
+    assert.equal(out[0]?.content, "Use tabs.");
+    // When Pi also lists it under another spelling, it is still sent once.
+    const again = select([{ path: join(dir, "AGENTS.md"), content: "Use tabs." }], { project: found }, {});
+    assert.equal(again.length, 1);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

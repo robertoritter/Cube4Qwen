@@ -16,8 +16,9 @@ Each phase ends with tests and type-check passing.
 - [x] `/cube4qwen` shows version, server, model, context size, reasoning levels and key source.
 - [x] Startup network operations (update check, `fd` download) are off by default; `CUBE4QWEN_ALLOW_DOWNLOADS=1` turns them on.
 - [x] Verified against a real llama.cpp server with an API key (Qwen4 35B-A3B, 64K context, about 2.7K tokens of fixed context on the first message).
-- [ ] Hide Pi's "No models available" warning while first-run setup is running.
-- [ ] Check what Pi's "thinking off" sends to the server and whether it should map to the server default.
+- [x] Hide Pi's "No models available" warning while first-run setup is running (a placeholder model until the server is connected).
+- [x] "thinking off": Pi sent nothing, so the server kept thinking on. On llama.cpp it now sends `chat_template_kwargs.enable_thinking=false`.
+- [ ] Verify "thinking off" against the real server.
 
 ## F2: lean prompt and context
 - [x] Measure the fixed overhead: dump the exact request with `CUBE4QWEN_DUMP_REQUEST=<file>`.
@@ -27,7 +28,7 @@ Each phase ends with tests and type-check passing.
 - [x] Big instruction files are condensed once by the local model, shown in an editor for approval, cached by content hash, and redone when the file changes. `/instructions` shows what is in use; `/instructions redo` condenses again.
 - [x] Verify condensing on a real server and measure the new overhead (2.1K → 1.7K tokens).
 - [ ] Condensing prompt: point out contradictory rules instead of copying both.
-- [ ] Also accept lowercase names (`agents.md`, `claude.md`) on case-sensitive file systems (Linux).
+- [x] Also accept lowercase names (`agents.md`, `claude.md`) on case-sensitive file systems (Linux); files Pi missed are added.
 - [x] Shorter tool descriptions (2,956 → 1,603 characters); `CUBE4QWEN_FULL_TOOLS=1` restores Pi's.
 - [x] Check the shorter tool descriptions against a real editing task.
 - [x] UI: reasoning collapsed by default (Ctrl+T shows it), resource listing hidden, defaults never override user settings.
@@ -45,7 +46,7 @@ Each phase ends with tests and type-check passing.
 See docs/research-pain-points.md, item 1. On hybrid/recurrent models llama.cpp re-processes the whole prompt when earlier history changes.
 - [x] Keep the system prompt and earlier messages byte-stable between turns; no per-turn pruning (Pi already does this; our extensions compute their text once).
 - [ ] Compact only at a threshold, in one step; keep the plan/checklist outside the conversation so compaction does not lose it.
-- [x] Show prompt-cache hits per turn (Pi's footer: CH) and warn when a turn misses the cache unexpectedly.
+- [x] Show prompt-cache hits per turn (Pi's footer: CH) and warn when a turn misses the cache unexpectedly (seen working in real use after a server restart).
 
 ## F5: reliability for small models
 - [x] Loop breaker: the 3rd identical tool call in a row is blocked with "change approach or stop"; a new user request resets it.
