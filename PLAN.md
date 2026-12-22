@@ -48,11 +48,11 @@ See docs/research-pain-points.md, item 1. On hybrid/recurrent models llama.cpp r
 - [x] Show prompt-cache hits per turn (Pi's footer: CH) and warn when a turn misses the cache unexpectedly.
 
 ## F5: reliability for small models
-- [ ] Loop breaker: 3 identical tool calls in a row get a synthetic "change approach or stop" result.
+- [x] Loop breaker: the 3rd identical tool call in a row is blocked with "change approach or stop"; a new user request resets it.
 - [ ] Verified edits: results report what actually changed; flag final claims about files that did not change.
 - [ ] Tool-call repair: fix malformed JSON and drop invented keys in known tools before validation.
 - [x] Edit repair: new files get a final newline; an oldText ending in a newline the file lacks is trimmed.
-- [ ] Helpful edit failures: when oldText is not found, return the closest snippet with line numbers.
+- [x] Helpful edit failures: when oldText is not found, the error shows the closest text in the file and its line numbers.
 - [x] Tell the model which commands exist on this machine (`python3` vs `python`, BSD vs GNU tools on macOS), once per session so the prompt stays cache-stable.
 
 ## F6: run-level undo

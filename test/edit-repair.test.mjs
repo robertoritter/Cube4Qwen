@@ -37,3 +37,31 @@ test("both edit shapes", () => {
   assert.equal(editsOf({ oldText: "a", newText: "b" }).length, 1);
   assert.equal(editsOf({}).length, 0);
 });
+
+import { closestSnippet, lineSimilarity, notFoundHint } from "../extensions/edit-repair/repair.ts";
+import { LoopBreaker } from "../extensions/loop-breaker/breaker.ts";
+
+test("closest snippet finds the text the model meant", () => {
+  const file = "import os\n\ndef soma(a, b):\n    return a + b\n\ndef subtrai(a, b):\n    return a - b\n";
+  const s = closestSnippet(file, "def soma(a,b):\n    return a+b\n");
+  assert.equal(s?.start, 3);
+  assert.equal(s?.end, 4);
+  assert.equal(s?.text, "def soma(a, b):\n    return a + b");
+  assert.equal(closestSnippet(file, "class Totally(Different):\n    pass"), undefined);
+  assert.equal(lineSimilarity("  x = 1", "x = 1  "), 1);
+});
+
+test("not-found hint names the lines or says to read again", () => {
+  assert.match(notFoundHint("a.py", "x = 1\ny = 2\n", "y = 3"), /line 2[\s\S]*y = 2/);
+  assert.match(notFoundHint("a.py", "x = 1\n", "class Q:\n    def zzz(self): pass"), /Read the file again/);
+});
+
+test("loop breaker blocks the third identical call in a row", () => {
+  const b = new LoopBreaker();
+  assert.equal(b.check("bash", { command: "ls" }), undefined);
+  assert.equal(b.check("bash", { command: "ls" }), undefined);
+  assert.match(b.check("bash", { command: "ls" }) ?? "", /different approach/);
+  assert.equal(b.check("read", { path: "a" }), undefined);
+  assert.equal(b.check("bash", { command: "ls" }), undefined);
+  b.reset();
+});
