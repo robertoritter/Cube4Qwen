@@ -70,3 +70,25 @@ test("passes our system prompt and keeps skills off unless asked", async () => {
   const own = buildPiArgs({ extensions: [], agentDir: "/d", userArgs: ["--system-prompt", "mine"], systemPrompt: "P" });
   assert.ok(!own.includes("P"));
 });
+
+test("default settings fill gaps but never override the user", async () => {
+  const { ensureDefaultSettings } = await import("../src/launcher.mjs");
+  const { mkdtempSync, readFileSync, writeFileSync, rmSync } = await import("node:fs");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  const dir = mkdtempSync(join(tmpdir(), "c4q-set-"));
+  try {
+    writeFileSync(join(dir, "settings.json"), JSON.stringify({ hideThinkingBlock: false, theme: "x" }));
+    assert.equal(ensureDefaultSettings(dir), true);
+    const s = JSON.parse(readFileSync(join(dir, "settings.json"), "utf8"));
+    assert.equal(s.hideThinkingBlock, false);
+    assert.equal(s.quietStartup, "header");
+    assert.equal(s.theme, "x");
+    assert.equal(ensureDefaultSettings(dir), false);
+    writeFileSync(join(dir, "settings.json"), "{broken");
+    assert.equal(ensureDefaultSettings(dir), false);
+    assert.equal(readFileSync(join(dir, "settings.json"), "utf8"), "{broken");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

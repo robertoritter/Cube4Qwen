@@ -10,6 +10,7 @@ export default function core(pi: ExtensionAPI): void {
   pi.on("session_start", (_event, ctx) => {
     if (!ctx.hasUI) return;
     ctx.ui.setTitle("Cube4Qwen");
+    ctx.ui.setHiddenThinkingLabel("thinking… (ctrl+t to show)");
     ctx.ui.setHeader((_tui, theme) => {
       const logo = renderLogo(ansiColors());
       const info = theme.fg("dim", `v${version} · lean coding agent for local Qwen models`);

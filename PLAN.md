@@ -25,25 +25,40 @@ Each phase ends with tests and type-check passing.
 - [x] Skills from other tools are off by default (`CUBE4QWEN_SKILLS=1` turns them on).
 - [x] Instruction files: only the personal file (home) and the project file (git root) are sent; folders in between are dropped (`CUBE4QWEN_ALL_CONTEXT=1` keeps them). A hand-written `~/.cube4qwen/AGENTS.md` replaces the personal file.
 - [x] Big instruction files are condensed once by the local model, shown in an editor for approval, cached by content hash, and redone when the file changes. `/instructions` shows what is in use; `/instructions redo` condenses again.
-- [ ] Verify condensing on a real server and measure the new overhead.
+- [x] Verify condensing on a real server and measure the new overhead (2.1K → 1.7K tokens).
 - [ ] Condensing prompt: point out contradictory rules instead of copying both.
 - [ ] Also accept lowercase names (`agents.md`, `claude.md`) on case-sensitive file systems (Linux).
-- [ ] Shorter tool descriptions (about 750 tokens today), checked against real tasks.
+- [x] Shorter tool descriptions (2,956 → 1,603 characters); `CUBE4QWEN_FULL_TOOLS=1` restores Pi's.
+- [ ] Check the shorter tool descriptions against a real editing task.
+- [x] UI: reasoning collapsed by default (Ctrl+T shows it), resource listing hidden, defaults never override user settings.
 
 ## F3: interactive permissions
 - [ ] Ask before write, edit and bash: yes / always this session / no / no with a reason for the model.
-- [ ] Safe allowlist (read-only commands, tests, type-check); anything with chaining, redirection or substitution asks.
+- [ ] Safe allow-list (read-only commands, tests, type-check); chaining, redirection or substitution always asks.
 - [ ] Paths confined to the project, including symlinks.
+- [ ] Never download or install anything without asking.
 
-## F4: small-model safeguards
-- [ ] Repair malformed tool calls.
-- [ ] Detect loops, empty and repeated output.
-- [ ] Trim oversized reads and old tool output before compacting.
+## F4: cache-aware context (Qwen hybrid models)
+See docs/research-pain-points.md, item 1. On hybrid/recurrent models llama.cpp re-processes the whole prompt when earlier history changes.
+- [ ] Keep the system prompt and earlier messages byte-stable between turns; no per-turn pruning.
+- [ ] Compact only at a threshold, in one step; keep the plan/checklist outside the conversation so compaction does not lose it.
+- [ ] Show prompt-cache hits per turn and warn when a turn misses the cache (prefill time).
 
-## F5: skill-based modes
+## F5: reliability for small models
+- [ ] Loop breaker: 3 identical tool calls in a row get a synthetic "change approach or stop" result.
+- [ ] Verified edits: results report what actually changed; flag final claims about files that did not change.
+- [ ] Tool-call repair: fix malformed JSON and drop invented keys in known tools before validation.
+- [ ] Helpful edit failures: when oldText is not found, return the closest snippet with line numbers.
+
+## F6: run-level undo
+- [ ] Snapshot the working tree before each user request (shadow git), covering changes made by shell commands.
+- [ ] `/undo` restores everything the last request changed.
+
+## F7: skill-based modes
 - [ ] Generic mode system driven by skills: any skill can become a mode, loaded only when the user activates it.
 - [ ] Skills are written in English.
 - [ ] First bundled skills: translation (with a project glossary), HTML slides, summaries.
 
-## F6: release
+## F8: release
 - [ ] README in English and Portuguese, UI translation, CI, npm publish with provenance.
+- [ ] Consider publishing the strongest features as separate Pi packages (instruction condensing, cache-aware context, run-level undo).

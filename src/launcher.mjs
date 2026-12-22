@@ -3,7 +3,7 @@
 // types for files inside node_modules, which is where a global npm install puts us.
 
 import { spawn } from "node:child_process";
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { constants, homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -114,6 +114,44 @@ export function buildPiArgs({ extensions, agentDir: dir, userArgs, systemPrompt,
   return [...args, ...userArgs];
 }
 
+/** Pi settings Cube4Qwen prefers. Applied only when the user has not set them. */
+export const DEFAULT_SETTINGS = {
+  // Reasoning stays collapsed; Ctrl+T shows it.
+  hideThinkingBlock: true,
+  // Keep our header, hide Pi's list of loaded resources (/instructions shows what matters).
+  quietStartup: "header",
+};
+
+/**
+ * Adds missing default settings to <agent dir>/settings.json without touching user choices.
+ * @param {string} dir
+ * @returns {boolean} true when the file was written
+ */
+export function ensureDefaultSettings(dir) {
+  const file = join(dir, "settings.json");
+  /** @type {Record<string, unknown>} */
+  let settings = {};
+  if (existsSync(file)) {
+    try {
+      settings = JSON.parse(readFileSync(file, "utf8"));
+    } catch {
+      return false; // never overwrite a file we cannot read
+    }
+  }
+  let changed = false;
+  for (const [key, value] of Object.entries(DEFAULT_SETTINGS)) {
+    if (!(key in settings)) {
+      settings[key] = value;
+      changed = true;
+    }
+  }
+  if (changed) {
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(file, `${JSON.stringify(settings, null, 2)}\n`);
+  }
+  return changed;
+}
+
 /**
  * Cube4Qwen's compact system prompt.
  * @param {string} [root]
@@ -152,6 +190,7 @@ export function run(userArgs) {
   }
 
   const dir = agentDir();
+  ensureDefaultSettings(dir);
   const args = buildPiArgs({
     extensions: bundledExtensions(),
     agentDir: dir,
