@@ -9,7 +9,7 @@ Small local models run well when the agent around them stays out of the way: a s
 ## What it does
 
 - **Small fixed context.** About 1.4k tokens before your first message (Pi's default is about 2.7k): a compact system prompt and shorter tool descriptions.
-- **Condensed instructions.** Your `AGENTS.md` or `CLAUDE.md` is condensed once by your own model, you review the result, and only the approved version is sent.
+- **Condensed instructions.** Your `AGENTS.md` or `CLAUDE.md` (any letter case) is condensed once by your own model, you review the result, and only the approved version is sent.
 - **Asks before acting.** Edits, new files and commands ask first. Read-only commands and test runs never ask. Downloads, installs and anything outside the project always ask. "Allow all edits" and "allow this kind of command" last for the session.
 - **`/undo` for a whole request.** Before each request the project folder is snapshotted in a separate git repository (your `.git` is never touched). `/undo` puts back everything the last request changed, including changes made by shell commands.
 - **Modes.** Shift+Tab cycles normal, plan and your skills. Plan mode only reads and proposes, then offers to execute. Any [Agent Skill](https://agentskills.io) can be a mode, loaded only when you pick it. Bundled: `translate` (with a project glossary), `slides` (one HTML file) and `summarize`.
@@ -44,7 +44,7 @@ Start it in a project folder and ask for what you need.
 | `/permissions` | What this session allows; `reset` asks again |
 | `/instructions` | Condensed instruction files; `redo` condenses again |
 | `/cube4qwen` | Server, model, context and key status |
-| `/thinking` | Reasoning level, when the model has levels |
+| `/thinking` | Reasoning level; `off` really turns reasoning off on llama.cpp |
 | Ctrl+T | Show or hide reasoning |
 
 Skills are read from `.cube4qwen/skills`, `.agents/skills` and `.claude/skills` in the project and in your home folder. A skill of yours with the same name replaces a bundled one.
@@ -89,7 +89,7 @@ Modelos locais pequenos rendem bem quando o agente em volta não atrapalha: prom
 ### O que ele faz
 
 - **Contexto fixo pequeno.** Cerca de 1,4 mil tokens antes da sua primeira mensagem (o padrão do Pi é cerca de 2,7 mil): prompt de sistema compacto e descrições de ferramentas mais curtas.
-- **Instruções condensadas.** Seu `AGENTS.md` ou `CLAUDE.md` é condensado uma vez pelo seu próprio modelo, você revisa o resultado, e só a versão aprovada é enviada.
+- **Instruções condensadas.** Seu `AGENTS.md` ou `CLAUDE.md` (com qualquer combinação de maiúsculas) é condensado uma vez pelo seu próprio modelo, você revisa o resultado, e só a versão aprovada é enviada.
 - **Pergunta antes de agir.** Edições, arquivos novos e comandos perguntam antes. Comandos de leitura e testes nunca perguntam. Downloads, instalações e qualquer coisa fora do projeto sempre perguntam. "Liberar todas as edições" e "liberar este tipo de comando" valem para a sessão.
 - **`/undo` do pedido inteiro.** Antes de cada pedido, a pasta do projeto é guardada num repositório git separado (o seu `.git` nunca é tocado). O `/undo` desfaz tudo o que o último pedido mudou, inclusive mudanças feitas por comandos.
 - **Modos.** Shift+Tab alterna entre normal, plan e as suas skills. O plan só lê e propõe, e depois oferece executar. Qualquer [Agent Skill](https://agentskills.io) pode ser um modo, carregado só quando você o escolhe. Já vêm junto: `translate` (com glossário do projeto), `slides` (um arquivo HTML) e `summarize`.
@@ -124,7 +124,7 @@ Abra numa pasta de projeto e peça o que precisa.
 | `/permissions` | O que esta sessão libera; `reset` volta a perguntar |
 | `/instructions` | Arquivos de instrução condensados; `redo` condensa de novo |
 | `/cube4qwen` | Servidor, modelo, contexto e chave |
-| `/thinking` | Nível de raciocínio, quando o modelo tem níveis |
+| `/thinking` | Nível de raciocínio; `off` desliga o raciocínio de verdade no llama.cpp |
 | Ctrl+T | Mostrar ou esconder o raciocínio |
 
 As skills são lidas de `.cube4qwen/skills`, `.agents/skills` e `.claude/skills`, no projeto e na sua pasta pessoal. Uma skill sua com o mesmo nome substitui a que vem junto.

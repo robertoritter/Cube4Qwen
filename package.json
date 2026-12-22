@@ -1,6 +1,6 @@
 {
   "name": "cube4qwen",
-  "version": "0.0.1",
+  "version": "0.0.2",
   "description": "A lean coding agent for local models (Qwen on llama.cpp and other OpenAI-compatible servers), built on Pi.",
   "license": "MIT",
   "type": "module",
