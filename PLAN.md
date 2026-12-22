@@ -56,11 +56,13 @@ See docs/research-pain-points.md, item 1. On hybrid/recurrent models llama.cpp r
 - [x] Tell the model which commands exist on this machine (`python3` vs `python`, BSD vs GNU tools on macOS), once per session so the prompt stays cache-stable.
 
 ## F6: run-level undo
-- [ ] Snapshot the working tree before each user request (shadow git), covering changes made by shell commands.
-- [ ] `/undo` restores everything the last request changed.
+- [x] Snapshot the working tree before each user request (shadow git under the agent dir), covering changes made by shell commands; the project's .git and ignored folders are left alone.
+- [x] `/undo` restores everything the last request changed, after showing the list; the model is told on its next turn.
+- [x] Verified on a real task: edits, a new file and a command run reverted; the model re-read the file and knew.
 
 ## F7: skill-based modes
 - [ ] Generic mode system driven by skills: any skill can become a mode, loaded only when the user activates it.
+- [ ] Mode picker like Claude Code's (a key cycles modes: normal, plan, and the installed skills), shown in the footer.
 - [ ] Skills are written in English.
 - [ ] First bundled skills: translation (with a project glossary), HTML slides, summaries.
 
