@@ -1,20 +1,8 @@
-// Core extension: identity and basic commands. Later phases add their own extensions.
+// Core extension: startup logo and terminal title.
 
-import { readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { ansiColors, renderLogo } from "./logo.ts";
-
-function packageVersion(): string {
-  try {
-    const root = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
-    const pkg = JSON.parse(readFileSync(join(root, "package.json"), "utf8")) as { version?: string };
-    return pkg.version ?? "unknown";
-  } catch {
-    return "unknown";
-  }
-}
+import { packageVersion } from "../shared/version.ts";
 
 export default function core(pi: ExtensionAPI): void {
   const version = packageVersion();
@@ -29,12 +17,5 @@ export default function core(pi: ExtensionAPI): void {
       const lines = ["", ...logo.map((l) => ` ${l}`), "", ` ${info}`, ` ${keys}`, ""];
       return { render: () => lines, invalidate: () => {} };
     });
-  });
-
-  pi.registerCommand("cube4qwen", {
-    description: "Show Cube4Qwen version and status",
-    handler: async (_args, ctx) => {
-      ctx.ui.notify(`Cube4Qwen ${version}`, "info");
-    },
   });
 }

@@ -1,0 +1,151 @@
+// Cube4Qwen's own settings file: <agent dir>/cube4qwen.json.
+
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { dirname, join, resolve } from "node:path";
+import type { Reasoning } from "./probe.ts";
+
+export type ServerType = "llamacpp" | "lmstudio" | "ollama" | "openai-compatible";
+
+/**
+ * Where the API key comes from:
+ * - none: the server has no key
+ * - stored: pasted during setup, kept in <agent dir>/auth.json (mode 600)
+ * - env: read from the named environment variable
+ * CUBE4QWEN_API_KEY, when set, always wins.
+ */
+export type KeySource = { from: "none" } | { from: "stored" } | { from: "env"; name: string };
+
+export interface ServerConfig {
+  type: ServerType;
+  baseUrl: string;
+  key: KeySource;
+}
+
+export interface Detected {
+  model: string;
+  reasoning: Reasoning;
+}
+
+export interface Cube4QwenConfig {
+  server: ServerConfig;
+  model?: string;
+  /** Cached results of probes that cost a model call. */
+  detected?: Detected;
+}
+
+export const SERVER_LABELS: Record<ServerType, string> = {
+  llamacpp: "llama.cpp (llama-server)",
+  lmstudio: "LM Studio",
+  ollama: "Ollama",
+  "openai-compatible": "Other OpenAI-compatible server",
+};
+
+export const DEFAULT_URLS: Record<ServerType, string> = {
+  llamacpp: "http://127.0.0.1:8080/v1",
+  lmstudio: "http://127.0.0.1:1234/v1",
+  ollama: "http://127.0.0.1:11434/v1",
+  "openai-compatible": "http://127.0.0.1:8000/v1",
+};
+
+/** Same rule as the launcher, which also exports CUBE4QWEN_AGENT_DIR for us. */
+export function agentDir(env: NodeJS.ProcessEnv = process.env): string {
+  const fromLauncher = env.CUBE4QWEN_AGENT_DIR?.trim();
+  if (fromLauncher) return resolve(fromLauncher);
+  const custom = env.CUBE4QWEN_HOME?.trim();
+  return custom ? resolve(custom) : join(homedir(), ".cube4qwen");
+}
+
+export function configPath(dir: string): string {
+  return join(dir, "cube4qwen.json");
+}
+
+/** Adds /v1 when missing and drops trailing slashes. */
+export function normalizeBaseUrl(url: string): string {
+  let u = url.trim().replace(/\/+$/, "");
+  if (!/^https?:\/\//i.test(u)) u = `http://${u}`;
+  if (!/\/v1$/.test(u)) u = `${u}/v1`;
+  return u;
+}
+
+function isServerType(value: unknown): value is ServerType {
+  return typeof value === "string" && value in SERVER_LABELS;
+}
+
+/** Returns undefined when the file is missing or invalid. */
+export function loadConfig(dir: string): Cube4QwenConfig | undefined {
+  const file = configPath(dir);
+  if (!existsSync(file)) return undefined;
+  try {
+    const raw = JSON.parse(readFileSync(file, "utf8")) as Partial<Cube4QwenConfig>;
+    const server = raw.server;
+    if (!server || !isServerType(server.type) || typeof server.baseUrl !== "string") return undefined;
+    return {
+      server: { type: server.type, baseUrl: normalizeBaseUrl(server.baseUrl), key: parseKeySource(server) },
+      ...(typeof raw.model === "string" ? { model: raw.model } : {}),
+      ...(raw.detected ? { detected: raw.detected } : {}),
+    };
+  } catch {
+    return undefined;
+  }
+}
+
+export function saveConfig(dir: string, config: Cube4QwenConfig): void {
+  const file = configPath(dir);
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(file, `${JSON.stringify(config, null, 2)}\n`, { mode: 0o600 });
+}
+
+function parseKeySource(server: Partial<ServerConfig> & { apiKeyEnv?: unknown }): KeySource {
+  const key = server.key as Partial<KeySource> | undefined;
+  if (key?.from === "stored") return { from: "stored" };
+  if (key?.from === "env" && typeof (key as { name?: unknown }).name === "string" && isEnvName((key as { name: string }).name)) {
+    return { from: "env", name: (key as { name: string }).name };
+  }
+  // Older config files stored only the variable name.
+  if (typeof server.apiKeyEnv === "string" && isEnvName(server.apiKeyEnv)) return { from: "env", name: server.apiKeyEnv };
+  return { from: "none" };
+}
+
+/** Fixed variable name that overrides every other key source. */
+export const KEY_ENV = "CUBE4QWEN_API_KEY";
+
+export function authPath(dir: string): string {
+  return join(dir, "auth.json");
+}
+
+export function saveStoredKey(dir: string, key: string): void {
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(authPath(dir), `${JSON.stringify({ apiKey: key })}\n`, { mode: 0o600 });
+}
+
+export function loadStoredKey(dir: string): string | undefined {
+  try {
+    const raw = JSON.parse(readFileSync(authPath(dir), "utf8")) as { apiKey?: unknown };
+    return typeof raw.apiKey === "string" && raw.apiKey !== "" ? raw.apiKey : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Resolves the key to use right now, or undefined when the server needs none. */
+export function resolveKey(dir: string, source: KeySource, env: NodeJS.ProcessEnv = process.env): string | undefined {
+  const fixed = env[KEY_ENV]?.trim();
+  if (fixed) return fixed;
+  if (source.from === "stored") return loadStoredKey(dir);
+  if (source.from === "env") return env[source.name]?.trim() || undefined;
+  return undefined;
+}
+
+/** Variables already set in this terminal that look like API keys, for setup to offer. */
+export function keyVariables(env: NodeJS.ProcessEnv = process.env): string[] {
+  return Object.keys(env)
+    .filter((name) => /API_KEY$/.test(name) && (env[name] ?? "").trim() !== "")
+    .sort();
+}
+
+/** Valid environment variable name, e.g. LLAMACPP_API_KEY. */
+export function isEnvName(name: string): boolean {
+  return /^[A-Za-z_][A-Za-z0-9_]*$/.test(name);
+}
+

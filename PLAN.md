@@ -9,12 +9,15 @@ Each phase ends with tests and type-check passing.
 - [x] Verified by running on a real machine (macOS, Node 26, Pi 1.11.0).
 
 ## F1: setup and server connection
-- [ ] First-run setup: server type (llama.cpp, LM Studio, Ollama), URL, optional API key (stored as an env var reference, never in plain text by default).
-- [ ] Register the provider and model from Cube4Qwen's config.
-- [ ] Read context size from the server (`/props` on llama.cpp).
-- [ ] Detect which reasoning levels the model accepts and never send an unsupported one.
-- [ ] `/cube4qwen` shows server, model, context size and status.
-- [ ] Pi downloads `fd` on first run without asking. Find a way to disable it, or ask the user first.
+- [x] First-run setup (`/setup`): server type (llama.cpp, LM Studio, Ollama, other), URL, and API key: none, a detected `*_API_KEY` variable, or a pasted key stored in `auth.json` (mode 600). `CUBE4QWEN_API_KEY` overrides everything.
+- [x] Register the provider and model from `~/.cube4qwen/cube4qwen.json` (file mode 600).
+- [x] Read context size from the server (`/props` on llama.cpp; 32K fallback elsewhere).
+- [x] Detect which reasoning levels the model accepts (one 1-token probe, cached per model) and never send an unsupported one.
+- [x] `/cube4qwen` shows version, server, model, context size, reasoning levels and key source.
+- [x] Startup network operations (update check, `fd` download) are off by default; `CUBE4QWEN_ALLOW_DOWNLOADS=1` turns them on.
+- [x] Verified against a real llama.cpp server with an API key (Qwen4 35B-A3B, 64K context, about 2.7K tokens of fixed context on the first message).
+- [ ] Hide Pi's "No models available" warning while first-run setup is running.
+- [ ] Check what Pi's "thinking off" sends to the server and whether it should map to the server default.
 
 ## F2: lean prompt and tools
 - [ ] Measure Pi's default fixed overhead (system prompt + tool schemas) on a real server.
@@ -32,8 +35,10 @@ Each phase ends with tests and type-check passing.
 - [ ] Detect loops, empty and repeated output.
 - [ ] Trim oversized reads and old tool output before compacting.
 
-## F5: modes
-- [ ] Translation (with a project glossary), HTML slides, summaries. Each mode loads its instructions only when active.
+## F5: skill-based modes
+- [ ] Generic mode system driven by skills: any skill can become a mode, loaded only when the user activates it.
+- [ ] Skills are written in English.
+- [ ] First bundled skills: translation (with a project glossary), HTML slides, summaries.
 
 ## F6: release
 - [ ] README in English and Portuguese, UI translation, CI, npm publish with provenance.

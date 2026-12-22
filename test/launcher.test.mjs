@@ -50,3 +50,11 @@ test("resolves Pi's CLI from the installed dependency", async () => {
   assert.match(cli, /pi-coding-agent[\\/]dist[\\/]bundle[\\/]cli\.js$/);
   assert.ok(existsSync(cli));
 });
+
+test("child env: offline by default, downloads only when allowed", async () => {
+  const { childEnv } = await import("../src/launcher.mjs");
+  const off = childEnv({ PATH: "/bin" }, "/d");
+  assert.equal(off.PI_OFFLINE, "1");
+  assert.equal(off.CUBE4QWEN_AGENT_DIR, "/d");
+  assert.equal(childEnv({ CUBE4QWEN_ALLOW_DOWNLOADS: "1" }, "/d").PI_OFFLINE, undefined);
+});

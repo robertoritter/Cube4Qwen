@@ -110,6 +110,23 @@ export function buildPiArgs({ extensions, agentDir: dir, userArgs }) {
 }
 
 /**
+ * Environment for Pi. Startup network operations (update checks, tool downloads such as
+ * `fd`) are off unless the user opts in with CUBE4QWEN_ALLOW_DOWNLOADS=1.
+ * @param {NodeJS.ProcessEnv} env
+ * @param {string} dir
+ * @returns {NodeJS.ProcessEnv}
+ */
+export function childEnv(env, dir) {
+  const allowDownloads = env.CUBE4QWEN_ALLOW_DOWNLOADS === "1";
+  return {
+    ...env,
+    CUBE4QWEN_AGENT_DIR: dir,
+    PI_SKIP_VERSION_CHECK: "1",
+    ...(allowDownloads ? {} : { PI_OFFLINE: "1" }),
+  };
+}
+
+/**
  * @param {string[]} userArgs
  * @returns {Promise<number>} exit code
  */
@@ -119,10 +136,11 @@ export function run(userArgs) {
     return Promise.resolve(1);
   }
 
-  const args = buildPiArgs({ extensions: bundledExtensions(), agentDir: agentDir(), userArgs });
+  const dir = agentDir();
+  const args = buildPiArgs({ extensions: bundledExtensions(), agentDir: dir, userArgs });
   const child = spawn(process.execPath, [piCliPath(), ...args], {
     stdio: "inherit",
-    env: { ...process.env, PI_SKIP_VERSION_CHECK: "1" },
+    env: childEnv(process.env, dir),
   });
 
   // Ctrl+C reaches Pi directly from the terminal (same process group), so the
