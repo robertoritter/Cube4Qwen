@@ -11,6 +11,8 @@ const SAFE: RegExp[] = [
   /^npm (test|run (test|typecheck|lint|check))(\s|$)/,
   /^(npx )?tsc --noEmit(\s|$)/,
   /^node --test(\s|$)/,
+  // Version checks print a version and exit.
+  /^[\w./-]+ --version$/,
   // Syntax checks: parse the file, run nothing.
   /^node (--check|-c) /,
   /^(python3?|\.venv\/bin\/python3?) -m (py_compile|compileall)(\s|$)/,
@@ -161,6 +163,19 @@ export function stripCdToRoot(command: string, root: string): string {
   }
 }
 
+/** Drops leading "cd <folder inside the project> &&", so the command is judged as what it runs. */
+export function stripCdIntoProject(command: string, root: string): string {
+  let c = command.trim();
+  while (true) {
+    const m = /^cd\s+("[^"]+"|'[^']+'|\S+)\s*&&\s*/.exec(c);
+    if (!m?.[1]) return c;
+    const target = m[1].replace(/^["']|["']$/g, "");
+    const path = target.startsWith("~") ? join(homedir(), target.slice(1)) : target;
+    if (!insideProject(root, path)) return c;
+    c = c.slice(m[0].length).trim();
+  }
+}
+
 /** Runners whose next word(s) say what is being run: "python3 -m unittest", "npm run build". */
 const TWO_WORD = new Set(["node", "deno", "git", "npm", "pnpm", "yarn", "bun", "cargo", "go", "docker", "uv", "poetry", "make"]);
 
@@ -170,10 +185,13 @@ const TWO_WORD = new Set(["node", "deno", "git", "npm", "pnpm", "yarn", "bun", "
  */
 export function commandFamily(command: string): string {
   const c = command.trim();
-  if (RISKY_SYNTAX.test(c)) return c;
+  // Quotes are respected: code inside python3 -c "..." or node -e "..." may span lines.
+  const { segments, risky } = splitCommand(c);
+  if (risky || segments.length !== 1) return c;
   const words = c.split(/\s+/);
   const first = words[0] ?? "";
   if (/^(\.venv\/bin\/)?python3?$/.test(first) && words[1] === "-m" && words[2]) return words.slice(0, 3).join(" ");
+  if (/^(\.venv\/bin\/)?python3?$/.test(first) && words[1] === "-c") return `${first} -c`;
   if (["npm", "pnpm", "yarn", "bun"].includes(first) && words[1] === "run" && words[2]) return words.slice(0, 3).join(" ");
   if (TWO_WORD.has(first) && words[1]) return words.slice(0, 2).join(" ");
   return first;
@@ -246,7 +264,7 @@ export function needsApproval(
 
   if (toolName === "bash") {
     const raw = typeof input.command === "string" ? input.command.trim() : "";
-    const command = stripCdToRoot(raw, root);
+    const command = stripCdIntoProject(raw, root);
     const copy = copyFromReadable(command, root, readable);
     if (copy) {
       if (grants.edits || grants.all) return { ask: false };

@@ -1,5 +1,5 @@
 // A plan being executed: its steps live outside the conversation, so compaction cannot
-// lose them, and the model marks progress with "[done N]".
+// lose them. The model marks progress with the plan_step tool ("[done N]" in text also works).
 
 export interface Step {
   text: string;
@@ -57,7 +57,7 @@ export function markDone(steps: Step[], numbers: number[]): boolean {
 export function planSection(steps: Step[]): string {
   return [
     "You are executing the plan below, which the user approved. Work through the steps in order.",
-    "As soon as each step is finished and checked, write [done N] (N = its number) on its own line, before starting the next step. Do not save the markers for the end.",
+    "As soon as each step is finished and checked, call plan_step with its number, before starting the next step.",
     ...steps.map((s, i) => `${i + 1}. ${s.done ? "(done) " : ""}${s.text}`),
   ].join("\n");
 }

@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   commandFamily,
+  stripCdIntoProject,
   downloadsOrInstalls,
   Grants,
   insideProject,
@@ -207,4 +208,20 @@ test("project rules live in the agent dir, keyed by project, and survive a reloa
 
 test("node -e is its own kind of command", () => {
   assert.equal(commandFamily(`node -e "console.log(1)"`), "node -e");
+});
+
+test("version checks are safe", () => {
+  assert.equal(isSafeCommand("ls -la && pwd && python3 --version"), true);
+  assert.equal(isSafeCommand("node --version"), true);
+  assert.equal(isSafeCommand("npm version patch"), false);
+});
+
+test("cd into a project folder is dropped; multi-line python3 -c is its own kind", () => {
+  const root = process.cwd();
+  assert.equal(stripCdIntoProject(`cd ${root}/test && ls`, root), "ls");
+  assert.equal(stripCdIntoProject("cd /tmp && ls", root), "cd /tmp && ls");
+  const cmd = `cd ${root}/test && python3 -c "\nfrom x import y\nprint(y)\n"`;
+  const need = needsApproval("bash", { command: cmd }, root, new Grants());
+  assert.ok(need.ask && need.family === "python3 -c" && !need.exact);
+  assert.equal(commandFamily("echo a > b"), "echo a > b");
 });

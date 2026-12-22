@@ -3,6 +3,7 @@
 // prompt patch instead of a full cache miss. Tools never change, which keeps the cache too.
 
 import { homedir } from "node:os";
+import { Type } from "typebox";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
@@ -147,6 +148,24 @@ export default function modes(pi: ExtensionAPI): void {
     handler: async (ctx) => {
       await switchTo(nextMode(list, current), ctx);
       if (current.kind === "normal") ctx.ui.notify("normal mode", "info");
+    },
+  });
+
+  // Always registered, so the tool list never changes and the server's prompt cache holds.
+  pi.registerTool({
+    name: "plan_step",
+    label: "Plan step",
+    description: "Mark a step of the approved plan as done.",
+    parameters: Type.Object({ step: Type.Integer({ description: "Step number", minimum: 1 }) }),
+    async execute(_id, params, _signal, _onUpdate, ctx) {
+      if (!plan) return { content: [{ type: "text", text: "No plan is being executed." }], details: {} };
+      const n = params.step;
+      if (!plan[n - 1]) return { content: [{ type: "text", text: `There is no step ${n}; the plan has ${plan.length}.` }], details: {} };
+      markDone(plan, [n]);
+      showPlan(ctx);
+      const next = plan.findIndex((s) => !s.done);
+      const text = next < 0 ? "All steps are done. Report the result to the user." : `Step ${n} done. Next: step ${next + 1}.`;
+      return { content: [{ type: "text", text }], details: {} };
     },
   });
 
