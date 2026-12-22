@@ -117,6 +117,17 @@ export default function modes(pi: ExtensionAPI): void {
     planReady = hasPlan(planText);
   });
 
+  // A finished plan stays on screen briefly, then gets out of the way.
+  pi.on("agent_settled", (_event, ctx) => {
+    if (!plan || !plan.every((s) => s.done)) return;
+    const finished = plan;
+    setTimeout(() => {
+      if (plan !== finished) return;
+      plan = undefined;
+      showPlan(ctx);
+    }, 15_000);
+  });
+
   pi.on("agent_settled", async (_event, ctx) => {
     if (!planReady || current.kind !== "plan" || !ctx.hasUI) return;
     planReady = false;

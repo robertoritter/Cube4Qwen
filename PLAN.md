@@ -72,7 +72,7 @@ See docs/research-pain-points.md, item 1. On hybrid/recurrent models llama.cpp r
 
 ## F9: everyday comfort
 - [x] Permissions remembered per project ("always in this project"), stored in the agent dir, never in the project.
-- [x] Plan checklist pinned above the input, ticked by "[done N]"; /plan.
+- [x] Plan checklist pinned above the input, ticked by "[done N]"; /plan. A finished plan disappears 15 s after the run ends.
 - [x] Speed in the footer: tok/s and prompt time per turn.
 - [x] Several servers (/setup adds, /server switches), one Pi provider each; a model per mode (/mode model).
 - [ ] Verified on a real task.
