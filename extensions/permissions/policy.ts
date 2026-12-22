@@ -30,22 +30,71 @@ function pointsOutside(command: string): boolean {
     .some((arg) => /^["']?(\/|~|\.\.(\/|$))/.test(arg) || arg.includes("/../"));
 }
 
-function isSafeSingle(command: string): boolean {
-  const c = command.trim();
-  if (c === "" || RISKY_SYNTAX.test(c) || pointsOutside(c)) return false;
-  return SAFE.some((re) => re.test(c));
+/** Redirections that only discard output or merge stderr into stdout. */
+const HARMLESS_REDIRECT = /(^|\s)(?:[12&]?>\s*\/dev\/null|2>&1)(?=\s|$|[;|&])/g;
+
+/**
+ * Splits a command into the commands joined by |, ||, && or ;, honoring quotes.
+ * risky is true for anything else outside single quotes: redirection, $ or backtick
+ * substitution, background jobs (&) or new lines.
+ */
+export function splitCommand(command: string): { segments: string[]; risky: boolean } {
+  const c = command.replace(HARMLESS_REDIRECT, "$1").trim();
+  const segments: string[] = [];
+  let cur = "";
+  let quote: '"' | "'" | undefined;
+  let risky = false;
+  for (let i = 0; i < c.length; i++) {
+    const ch = c[i] ?? "";
+    if (quote === "'") {
+      if (ch === "'") quote = undefined;
+      cur += ch;
+      continue;
+    }
+    if (ch === "\\" && i + 1 < c.length) {
+      cur += ch + (c[++i] ?? "");
+      continue;
+    }
+    if (quote === '"') {
+      if (ch === '"') quote = undefined;
+      else if (ch === "$" || ch === "`") risky = true;
+      cur += ch;
+      continue;
+    }
+    if (ch === "'" || ch === '"') {
+      quote = ch;
+      cur += ch;
+      continue;
+    }
+    const two = c.slice(i, i + 2);
+    if (two === "&&" || two === "||") {
+      segments.push(cur);
+      cur = "";
+      i++;
+      continue;
+    }
+    if (ch === "|" || ch === ";") {
+      segments.push(cur);
+      cur = "";
+      continue;
+    }
+    if ("<>`$&\n".includes(ch)) risky = true;
+    cur += ch;
+  }
+  if (quote) risky = true;
+  segments.push(cur);
+  return { segments: segments.map((x) => x.trim()), risky };
 }
 
-/** Only pipes and plain chaining; no redirection, substitution, background jobs or new lines. */
-const CHAIN_ONLY = /^(?:[^;&|<>`$\n]|\|\|?|&&|;)+$/;
+const DESTRUCTIVE_FIND = /\bfind\b.*\s-(exec|execdir|delete|ok)\b/;
 
-/** Read-only commands and test runs, alone or joined by |, &&, || or ;. */
+/** Read-only commands and test runs, alone or joined by |, &&, || or ; (quotes respected). */
 export function isSafeCommand(command: string): boolean {
-  const c = command.trim();
-  if (c === "") return false;
-  if (!RISKY_SYNTAX.test(c)) return isSafeSingle(c);
-  if (!CHAIN_ONLY.test(c) || /(^|[^&])&([^&]|$)/.test(c)) return false;
-  return c.split(/\|\||&&|\||;/).every(isSafeSingle);
+  const { segments, risky } = splitCommand(command);
+  if (risky) return false;
+  return segments.every(
+    (seg) => seg !== "" && !DESTRUCTIVE_FIND.test(seg) && !pointsOutside(seg) && SAFE.some((re) => re.test(seg)),
+  );
 }
 
 export function downloadsOrInstalls(command: string): boolean {

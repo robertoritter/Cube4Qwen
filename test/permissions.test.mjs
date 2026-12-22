@@ -129,3 +129,15 @@ test("a command that only matches itself is labeled as exact", () => {
   const need2 = needsApproval("bash", { command: "make build -j4" }, "/tmp", new Grants());
   assert.ok(need2.ask && !need2.exact);
 });
+
+test("quotes, harmless redirects and real risks", () => {
+  assert.equal(isSafeCommand(`ls; rg -l "soma|subtrai" --type py -g '!soma.py' .`), true);
+  assert.equal(isSafeCommand(`ls tests 2>/dev/null; rg -ln "soma"`), true);
+  assert.equal(isSafeCommand("python3 -m unittest -v 2>&1 | tail -20"), true);
+  assert.equal(isSafeCommand(`grep "a;b" x.py`), true);
+  assert.equal(isSafeCommand(`echo "$(rm x)"`), false);
+  assert.equal(isSafeCommand("echo 'unterminated"), false);
+  assert.equal(isSafeCommand("cat x > /dev/nullx"), false);
+  assert.equal(isSafeCommand("ls > out.txt"), false);
+  assert.equal(isSafeCommand("find . -name x -delete"), false);
+});

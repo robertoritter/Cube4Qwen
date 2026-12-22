@@ -122,34 +122,50 @@ export const DEFAULT_SETTINGS = {
   quietStartup: "header",
 };
 
+/** Shift+Tab switches Cube4Qwen modes; the thinking level stays available as /thinking. */
+export const DEFAULT_KEYBINDINGS = {
+  "app.thinking.cycle": [],
+};
+
+/**
+ * Adds missing keys to a JSON file in the agent dir without touching user choices.
+ * @param {string} dir
+ * @param {string} name
+ * @param {Record<string, unknown>} defaults
+ * @returns {boolean} true when the file was written
+ */
+export function mergeDefaults(dir, name, defaults) {
+  const file = join(dir, name);
+  /** @type {Record<string, unknown>} */
+  let current = {};
+  if (existsSync(file)) {
+    try {
+      current = JSON.parse(readFileSync(file, "utf8"));
+    } catch {
+      return false; // never overwrite a file we cannot read
+    }
+  }
+  let changed = false;
+  for (const [key, value] of Object.entries(defaults)) {
+    if (!(key in current)) {
+      current[key] = value;
+      changed = true;
+    }
+  }
+  if (changed) {
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(file, `${JSON.stringify(current, null, 2)}\n`);
+  }
+  return changed;
+}
+
 /**
  * Adds missing default settings to <agent dir>/settings.json without touching user choices.
  * @param {string} dir
  * @returns {boolean} true when the file was written
  */
 export function ensureDefaultSettings(dir) {
-  const file = join(dir, "settings.json");
-  /** @type {Record<string, unknown>} */
-  let settings = {};
-  if (existsSync(file)) {
-    try {
-      settings = JSON.parse(readFileSync(file, "utf8"));
-    } catch {
-      return false; // never overwrite a file we cannot read
-    }
-  }
-  let changed = false;
-  for (const [key, value] of Object.entries(DEFAULT_SETTINGS)) {
-    if (!(key in settings)) {
-      settings[key] = value;
-      changed = true;
-    }
-  }
-  if (changed) {
-    mkdirSync(dir, { recursive: true });
-    writeFileSync(file, `${JSON.stringify(settings, null, 2)}\n`);
-  }
-  return changed;
+  return mergeDefaults(dir, "settings.json", DEFAULT_SETTINGS);
 }
 
 /**
@@ -191,6 +207,7 @@ export function run(userArgs) {
 
   const dir = agentDir();
   ensureDefaultSettings(dir);
+  mergeDefaults(dir, "keybindings.json", DEFAULT_KEYBINDINGS);
   const args = buildPiArgs({
     extensions: bundledExtensions(),
     agentDir: dir,

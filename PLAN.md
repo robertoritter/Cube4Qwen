@@ -61,8 +61,10 @@ See docs/research-pain-points.md, item 1. On hybrid/recurrent models llama.cpp r
 - [x] Verified on a real task: edits, a new file and a command run reverted; the model re-read the file and knew.
 
 ## F7: skill-based modes
-- [ ] Generic mode system driven by skills: any skill can become a mode, loaded only when the user activates it.
-- [ ] Mode picker like Claude Code's (a key cycles modes: normal, plan, and the installed skills), shown in the footer.
+- [x] Generic mode system driven by skills: any skill can become a mode, loaded only when the user activates it (skills from the project's and the user's .cube4qwen, .agents and .claude folders).
+- [x] Mode picker like Claude Code's: Shift+Tab cycles normal → plan → skills, /mode picks from a list, the footer shows the mode. Thinking level moves to /thinking.
+- [x] Plan mode: read-only (edits, writes and changing commands are blocked), ends with a plan and offers to execute it.
+- [x] Verified on a real task: plan mode read and planned without changes, "Execute" switched to normal and the plan was applied (6 tests OK). Skill modes still to try with a real skill.
 - [ ] Skills are written in English.
 - [ ] First bundled skills: translation (with a project glossary), HTML slides, summaries.
 
