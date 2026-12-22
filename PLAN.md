@@ -53,7 +53,7 @@ See docs/research-pain-points.md, item 1. On hybrid/recurrent models llama.cpp r
 - [ ] Tool-call repair: fix malformed JSON and drop invented keys in known tools before validation.
 - [x] Edit repair: new files get a final newline; an oldText ending in a newline the file lacks is trimmed.
 - [ ] Helpful edit failures: when oldText is not found, return the closest snippet with line numbers.
-- [ ] Tell the model which commands exist on this machine (`python3` vs `python`, BSD vs GNU tools on macOS).
+- [x] Tell the model which commands exist on this machine (`python3` vs `python`, BSD vs GNU tools on macOS), once per session so the prompt stays cache-stable.
 
 ## F6: run-level undo
 - [ ] Snapshot the working tree before each user request (shadow git), covering changes made by shell commands.
