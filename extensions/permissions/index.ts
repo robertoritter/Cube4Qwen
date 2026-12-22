@@ -1,0 +1,91 @@
+// Permissions extension: asks before edits, writes, commands and access outside the project.
+// Denials go back to the model as a reason, so it can change course instead of retrying.
+
+import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
+import type { Need } from "./policy.ts";
+import { Grants, needsApproval } from "./policy.ts";
+
+type Ask = Extract<Need, { ask: true }>;
+
+const YES = "Yes";
+const ALL = "Yes, allow everything in this project for this session";
+const NO = "No";
+const NO_WHY = "No, and tell the model why";
+
+function sessionOption(need: Ask): string | undefined {
+  if (need.warning || need.kind === "outside") return undefined;
+  if (need.kind === "edit") return "Yes, and allow all edits for this session";
+  if (need.family && need.exact) return "Yes, and allow this exact command for this session";
+  if (need.family) return `Yes, and allow "${need.family} …" commands for this session`;
+  return undefined;
+}
+
+async function ask(ctx: ExtensionContext, need: Ask, grants: Grants): Promise<{ allowed: true } | { allowed: false; reason: string }> {
+  const session = sessionOption(need);
+  const canAllowAll = !need.warning && need.kind !== "outside";
+  const options = [YES, ...(session ? [session] : []), ...(canAllowAll ? [ALL] : []), NO, NO_WHY];
+  const title = need.warning ? `${need.title}\n⚠ ${need.warning}` : need.title;
+  const answer = await ctx.ui.select(title, options);
+
+  if (answer === YES) return { allowed: true };
+  if (answer === ALL) {
+    grants.all = true;
+    return { allowed: true };
+  }
+  if (answer && answer === session) {
+    if (need.kind === "edit") grants.edits = true;
+    else if (need.family) grants.families.add(need.family);
+    return { allowed: true };
+  }
+  if (answer === NO_WHY) {
+    const why = (await ctx.ui.input("Why? (sent to the model)"))?.trim();
+    if (why) return { allowed: false, reason: `The user denied this action and said: "${why}". Adjust your plan.` };
+  }
+  return { allowed: false, reason: "The user denied this action. Do not retry it; take another way or ask the user." };
+}
+
+export default function permissions(pi: ExtensionAPI): void {
+  const grants = new Grants();
+  const autoApprove = process.env.CUBE4QWEN_AUTO_APPROVE === "1";
+  // Pi may run several tool calls at once; questions wait in line, and each one is
+  // re-checked when its turn comes, so an answer like "allow all edits" covers the rest.
+  let queue: Promise<unknown> = Promise.resolve();
+
+  pi.on("tool_call", async (event, ctx) => {
+    const input = event.input as Record<string, unknown>;
+    if (!needsApproval(event.toolName, input, ctx.cwd, grants).ask) return undefined;
+
+    if (!ctx.hasUI) {
+      const need = needsApproval(event.toolName, input, ctx.cwd, grants);
+      // Non-interactive runs cannot ask. Allow only when the user opted in, and never outside the project.
+      if (autoApprove && need.ask && need.kind !== "outside" && !need.warning) return undefined;
+      return { block: true, reason: "Not allowed without approval in non-interactive mode (set CUBE4QWEN_AUTO_APPROVE=1)." };
+    }
+
+    const turn = queue.then(async () => {
+      const need = needsApproval(event.toolName, input, ctx.cwd, grants);
+      if (!need.ask) return { allowed: true } as const;
+      return ask(ctx, need, grants);
+    });
+    queue = turn.catch(() => undefined);
+    const result = await turn;
+    return result.allowed ? undefined : { block: true, reason: result.reason };
+  });
+
+  pi.registerCommand("permissions", {
+    description: "Show what this session allows without asking; 'reset' asks again for everything",
+    handler: async (args, ctx) => {
+      if (args.trim() === "reset") grants.reset();
+      const families = [...grants.families].map((f) => `${f} …`);
+      ctx.ui.notify(
+        [
+          `Everything in the project: ${grants.all ? "allowed for this session" : "no"}`,
+          `Edits: ${grants.edits || grants.all ? "allowed for this session" : "ask each time"}`,
+          `Commands allowed: ${families.length > 0 ? families.join(", ") : "none"}`,
+          "Read-only commands and test runs never ask. Downloads, installs and anything outside the project always ask.",
+        ].join("\n"),
+        "info",
+      );
+    },
+  });
+}

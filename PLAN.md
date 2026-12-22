@@ -29,14 +29,17 @@ Each phase ends with tests and type-check passing.
 - [ ] Condensing prompt: point out contradictory rules instead of copying both.
 - [ ] Also accept lowercase names (`agents.md`, `claude.md`) on case-sensitive file systems (Linux).
 - [x] Shorter tool descriptions (2,956 → 1,603 characters); `CUBE4QWEN_FULL_TOOLS=1` restores Pi's.
-- [ ] Check the shorter tool descriptions against a real editing task.
+- [x] Check the shorter tool descriptions against a real editing task.
 - [x] UI: reasoning collapsed by default (Ctrl+T shows it), resource listing hidden, defaults never override user settings.
 
 ## F3: interactive permissions
-- [ ] Ask before write, edit and bash: yes / always this session / no / no with a reason for the model.
-- [ ] Safe allow-list (read-only commands, tests, type-check); chaining, redirection or substitution always asks.
-- [ ] Paths confined to the project, including symlinks.
-- [ ] Never download or install anything without asking.
+- [x] Ask before write, edit and bash: yes / always (all edits, or this exact command) / no / no with a reason sent to the model.
+- [x] Safe allow-list (read-only commands, tests, type checks); chaining, redirection, substitution or paths outside the project always ask.
+- [x] Paths confined to the project, including symlinks; reads outside the project ask too.
+- [x] Downloads and installs always ask, even after an "always" answer; Pi's startup downloads are off (F1).
+- [x] Non-interactive runs block anything that needs approval unless `CUBE4QWEN_AUTO_APPROVE=1` (never outside the project).
+- [x] `/permissions` shows session grants; `/permissions reset` asks again for everything.
+- [x] Verified on a real task: questions wait in line and are re-checked, "always" covers a kind of command, "allow everything in this project", a leading `cd <project> &&` is ignored, pipes of safe commands are safe.
 
 ## F4: cache-aware context (Qwen hybrid models)
 See docs/research-pain-points.md, item 1. On hybrid/recurrent models llama.cpp re-processes the whole prompt when earlier history changes.
@@ -48,7 +51,9 @@ See docs/research-pain-points.md, item 1. On hybrid/recurrent models llama.cpp r
 - [ ] Loop breaker: 3 identical tool calls in a row get a synthetic "change approach or stop" result.
 - [ ] Verified edits: results report what actually changed; flag final claims about files that did not change.
 - [ ] Tool-call repair: fix malformed JSON and drop invented keys in known tools before validation.
+- [x] Edit repair: new files get a final newline; an oldText ending in a newline the file lacks is trimmed.
 - [ ] Helpful edit failures: when oldText is not found, return the closest snippet with line numbers.
+- [ ] Tell the model which commands exist on this machine (`python3` vs `python`, BSD vs GNU tools on macOS).
 
 ## F6: run-level undo
 - [ ] Snapshot the working tree before each user request (shadow git), covering changes made by shell commands.

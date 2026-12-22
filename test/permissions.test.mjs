@@ -1,0 +1,131 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import {
+  commandFamily,
+  downloadsOrInstalls,
+  Grants,
+  insideProject,
+  isSafeCommand,
+  needsApproval,
+  stripCdToRoot,
+} from "../extensions/permissions/policy.ts";
+
+test("safe commands: read-only and tests, without chaining or outside paths", () => {
+  for (const c of ["ls -la", "git diff src", "npm test", "npm run typecheck", "python3 -m unittest -v", ".venv/bin/pytest -q", "node --test test/a.test.mjs"]) {
+    assert.ok(isSafeCommand(c), c);
+  }
+  for (const c of ["rm -rf build", "npm test && rm x", "cat a > b", "ls $(pwd)", "find . -delete", "cat ~/.ssh/id_rsa", "ls /etc", "cat ../secret", "git push", ""]) {
+    assert.ok(!isSafeCommand(c), c);
+  }
+});
+
+test("downloads and installs are detected", () => {
+  for (const c of ["curl https://x", "npm install lodash", "pip install requests", "brew install fd", "git clone u", "npx create-app"]) {
+    assert.ok(downloadsOrInstalls(c), c);
+  }
+  for (const c of ["npm test", "npx tsc --noEmit", "git status"]) assert.ok(!downloadsOrInstalls(c), c);
+});
+
+test("project confinement follows symlinks", () => {
+  const root = mkdtempSync(join(tmpdir(), "c4q-root-"));
+  const outside = mkdtempSync(join(tmpdir(), "c4q-out-"));
+  try {
+    mkdirSync(join(root, "src"));
+    symlinkSync(outside, join(root, "link"));
+    assert.ok(insideProject(root, "src/new.ts"));
+    assert.ok(insideProject(root, join(root, "a.txt")));
+    assert.ok(!insideProject(root, "../x"));
+    assert.ok(!insideProject(root, "/etc/passwd"));
+    assert.ok(!insideProject(root, "link/file.txt"));
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+    rmSync(outside, { recursive: true, force: true });
+  }
+});
+
+test("what needs approval", () => {
+  const root = mkdtempSync(join(tmpdir(), "c4q-root-"));
+  try {
+    const g = new Grants();
+    assert.equal(needsApproval("read", { path: "a.ts" }, root, g).ask, false);
+    const outRead = needsApproval("read", { path: "/etc/hosts" }, root, g);
+    assert.ok(outRead.ask && outRead.kind === "outside");
+
+    const edit = needsApproval("edit", { path: "a.ts", edits: [{}, {}] }, root, g);
+    assert.ok(edit.ask && edit.kind === "edit" && edit.title === "Edit a.ts (2 changes)");
+    g.edits = true;
+    assert.equal(needsApproval("write", { path: "b.ts", content: "" }, root, g).ask, false);
+    const outWrite = needsApproval("write", { path: "/tmp/x", content: "" }, root, g);
+    assert.ok(outWrite.ask && outWrite.kind === "outside", "the edit grant never covers outside paths");
+
+    assert.equal(needsApproval("bash", { command: "npm test" }, root, g).ask, false);
+    assert.ok(needsApproval("bash", { command: "make build" }, root, g).ask);
+    g.families.add("make build");
+    assert.equal(needsApproval("bash", { command: "make build -j4" }, root, g).ask, false);
+
+    g.families.add("npm install");
+    const install = needsApproval("bash", { command: "npm install x" }, root, g);
+    assert.ok(install.ask && install.warning, "installs ask even after an 'always'");
+
+    assert.equal(needsApproval("some_extension_tool", {}, root, g).ask, false);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("a cd into the project root is ignored when judging a command", () => {
+  const root = mkdtempSync(join(tmpdir(), "c4q-root-"));
+  try {
+    assert.equal(stripCdToRoot(`cd ${root} && python3 -m unittest -v`, root), "python3 -m unittest -v");
+    assert.equal(stripCdToRoot(`cd "${root}" && cd . && ls`, root), "ls");
+    assert.equal(stripCdToRoot("cd /tmp && ls", root), "cd /tmp && ls");
+    assert.equal(needsApproval("bash", { command: `cd ${root} && python3 -m unittest test_soma -v` }, root, new Grants()).ask, false);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("command families", () => {
+  assert.equal(commandFamily("python3 -m unittest test_soma -v"), "python3 -m unittest");
+  assert.equal(commandFamily("npm run build -- --watch"), "npm run build");
+  assert.equal(commandFamily("git commit -m x"), "git commit");
+  assert.equal(commandFamily("make"), "make");
+  assert.equal(commandFamily("rm -rf dist"), "rm");
+  assert.equal(commandFamily("echo a > b"), "echo a > b");
+});
+
+test("'everything in this project' covers edits and commands, never downloads or outside paths", () => {
+  const root = mkdtempSync(join(tmpdir(), "c4q-root-"));
+  try {
+    const g = new Grants();
+    g.all = true;
+    assert.equal(needsApproval("edit", { path: "a.ts", edits: [] }, root, g).ask, false);
+    assert.equal(needsApproval("bash", { command: "make deploy" }, root, g).ask, false);
+    assert.ok(needsApproval("bash", { command: "pip install x" }, root, g).ask);
+    assert.ok(needsApproval("write", { path: "/tmp/x", content: "" }, root, g).ask);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("pipes and chains of safe commands are safe; redirection and background jobs are not", () => {
+  assert.equal(isSafeCommand("od -c soma.py | tail -5"), true);
+  assert.equal(isSafeCommand("ls && python3 -m unittest -v"), true);
+  assert.equal(isSafeCommand("cat a.py | sort | uniq"), true);
+  assert.equal(isSafeCommand("cat a.py | sh"), false);
+  assert.equal(isSafeCommand("ls; rm -rf x"), false);
+  assert.equal(isSafeCommand("cat a > b"), false);
+  assert.equal(isSafeCommand("ls & rm x"), false);
+  assert.equal(isSafeCommand("echo $(rm x)"), false);
+  assert.equal(isSafeCommand("cat /etc/passwd | head"), false);
+});
+
+test("a command that only matches itself is labeled as exact", () => {
+  const need = needsApproval("bash", { command: "make a | tee log" }, "/tmp", new Grants());
+  assert.ok(need.ask && need.exact);
+  const need2 = needsApproval("bash", { command: "make build -j4" }, "/tmp", new Grants());
+  assert.ok(need2.ask && !need2.exact);
+});
