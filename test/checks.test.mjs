@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import checks from "../extensions/checks/index.ts";
-import { detectChecks, ranCheck } from "../extensions/checks/detect.ts";
+import { detectChecks, ranCheck } from "../extensions/project/profile.ts";
 import { checksPath } from "../extensions/checks/store.ts";
 
 let dir = "";
@@ -269,4 +269,47 @@ test("CASTAWAY_NO_CHECKS=1 registers nothing", () => {
   process.env.CASTAWAY_NO_CHECKS = "1";
   const s = load();
   assert.deepEqual([Object.keys(s.handlers), Object.keys(s.commandsByName)], [[], []]);
+});
+
+test("the project profile lists the type and the real commands", async () => {
+  const { describeProject } = await import("../extensions/project/profile.ts");
+  assert.equal(describeProject(dir), undefined);
+  put("package.json", JSON.stringify({ scripts: { test: "node --test", typecheck: "tsc", start: "node .", build: "tsc -b" } }));
+  put("tsconfig.json", "{}");
+  put("Dockerfile", "FROM node");
+  assert.equal(
+    describeProject(dir),
+    ["Type: Node.js (npm), TypeScript", "Install: npm install", "Run: npm start", "Build: npm run build", "Type check: npm run typecheck", "Test: npm test", "Containers: Dockerfile (docker build .)"].join("\n"),
+  );
+});
+
+test("the profile of a Python project and of a Makefile-only folder", async () => {
+  const { describeProject } = await import("../extensions/project/profile.ts");
+  put("Makefile", "CC := cc\nbuild:\n\tcc x.c\ntest: build\n\t./x\n");
+  assert.equal(describeProject(dir), "Test: make test\nMake targets: build, test");
+  put("requirements.txt", "flask\npytest\n");
+  put("app.py", "");
+  put("tests/test_app.py", "def test_x(): pass\n");
+  assert.equal(describeProject(dir), "Type: Python\nInstall: pip3 install -r requirements.txt\nRun: python3 app.py\nTest: python3 -m pytest -q\nMake targets: build, test");
+});
+
+test("the project section is computed once per session and added to the prompt", async () => {
+  const { default: project } = await import("../extensions/project/index.ts");
+  /** @type {Record<string, any>} */
+  const handlers = {};
+  project(/** @type {any} */ ({ on: (/** @type {string} */ name, /** @type {unknown} */ fn) => (handlers[name] = fn), registerCommand: () => {} }));
+  put("go.mod", "module x\n");
+  const start = () => {
+    /** @type {{ systemPromptOptions: { sections: Record<string, string> } }} */
+    const event = { systemPromptOptions: { sections: {} } };
+    handlers.before_agent_start(event, { cwd: dir });
+    return event.systemPromptOptions.sections.project;
+  };
+  handlers.session_start();
+  const first = start();
+  assert.match(first ?? "", /^Type: Go\nInstall: go mod download\nRun: go run \.\nType check: go vet/);
+  put("package.json", "{}"); // the project changes mid-session: the prompt must not
+  assert.equal(start(), first);
+  handlers.session_start();
+  assert.match(start() ?? "", /^Type: Node\.js/);
 });

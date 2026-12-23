@@ -1,5 +1,6 @@
-// Finds the commands that check a project (tests, type check, lint) from its own files.
-// Pure apart from reading the project folder. No command is run here.
+// The project profile: what kind of project this is and its real commands (install, type
+// check, test, lint, run), told from its own files. Pure apart from reading the project
+// folder. No command is run here.
 
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -100,4 +101,68 @@ export function detectChecks(root: string): Check[] {
 export function ranCheck(command: string, check: string): boolean {
   if (command.includes("|")) return false; // a pipe hides the exit code
   return command.split(/&&|;|\n/).some((part) => part.trim().replace(/\s+2>&1$/, "") === check);
+}
+
+function nodeProfile(root: string): string[] {
+  const has = (file: string): boolean => existsSync(join(root, file));
+  let scripts: Record<string, unknown> = {};
+  try {
+    const pkg = JSON.parse(text(join(root, "package.json"))) as { scripts?: unknown };
+    if (typeof pkg.scripts === "object" && pkg.scripts !== null) scripts = pkg.scripts as Record<string, unknown>;
+  } catch {
+    // unreadable: the type alone
+  }
+  const pm = has("pnpm-lock.yaml") ? "pnpm" : has("yarn.lock") ? "yarn" : has("bun.lock") || has("bun.lockb") ? "bun" : "npm";
+  const lines = [`Type: Node.js (${pm})${has("tsconfig.json") ? ", TypeScript" : ""}`, `Install: ${pm} install`];
+  if (typeof scripts.start === "string") lines.push(`Run: ${pm} start`);
+  else if (typeof scripts.dev === "string") lines.push(`Run: ${pm} run dev`);
+  if (typeof scripts.build === "string") lines.push(`Build: ${pm} run build`);
+  return lines;
+}
+
+function pythonProfile(root: string): string[] {
+  const here = names(root);
+  const install = here.includes("uv.lock")
+    ? "uv sync"
+    : here.includes("poetry.lock")
+      ? "poetry install"
+      : here.includes("requirements.txt")
+        ? "pip3 install -r requirements.txt"
+        : here.includes("pyproject.toml") || here.includes("setup.py")
+          ? "pip3 install -e ."
+          : undefined;
+  const lines = ["Type: Python"];
+  if (install) lines.push(`Install: ${install}`);
+  if (here.includes("manage.py")) lines.push("Run: python3 manage.py runserver");
+  else {
+    const entry = ["main.py", "app.py", "__main__.py"].find((file) => here.includes(file));
+    if (entry) lines.push(`Run: python3 ${entry}`);
+  }
+  return lines;
+}
+
+const LABEL = { typecheck: "Type check", test: "Test", lint: "Lint" } as const;
+
+/**
+ * A few lines about the project for the system prompt, or undefined when its type cannot
+ * be told. Only commands found in the project's files are listed.
+ */
+export function describeProject(root: string): string | undefined {
+  const has = (file: string): boolean => existsSync(join(root, file));
+  const checks = detectChecks(root);
+  let lines: string[] = [];
+  if (has("package.json")) lines = nodeProfile(root);
+  else if (has("go.mod")) lines = ["Type: Go", "Install: go mod download", "Run: go run ."];
+  else if (has("Cargo.toml")) lines = ["Type: Rust", "Build: cargo build", "Run: cargo run"];
+  else if (["pyproject.toml", "requirements.txt", "setup.py"].some(has) || checks.some((c) => c.command.startsWith("python3"))) {
+    lines = pythonProfile(root);
+  }
+  for (const check of checks) lines.push(`${LABEL[check.kind]}: ${check.command}`);
+  if (has("Makefile")) {
+    const targets = [...text(join(root, "Makefile")).matchAll(/^([A-Za-z][\w-]*)\s*:(?!=)/gm)].map((m) => m[1] ?? "").filter((t) => t !== "");
+    if (targets.length > 0) lines.push(`Make targets: ${[...new Set(targets)].slice(0, 8).join(", ")}`);
+  }
+  if (has("docker-compose.yml") || has("docker-compose.yaml") || has("compose.yaml") || has("compose.yml")) lines.push("Containers: docker compose up");
+  else if (has("Dockerfile")) lines.push("Containers: Dockerfile (docker build .)");
+  return lines.length > 0 ? lines.join("\n") : undefined;
 }

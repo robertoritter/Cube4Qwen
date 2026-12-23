@@ -16,6 +16,7 @@ Before 0.0.3, Castaway was called Cube4Qwen. Settings in `~/.cube4qwen` are move
 - **Done only after checks.** When the model finishes a request in which it edited files, Castaway runs the project's own checks (type check, tests, lint, found in `package.json`, Python tests, `go.mod`, `Cargo.toml` or a `Makefile`). If one fails, the model gets the output and has to fix it or explain why. It asks before running them the first time.
 - **Read before edit, enforced.** An edit or overwrite of a file the model has not read in this session, or that changed since it read it, is refused until it reads the file.
 - **Long output, trimmed.** A long test or build run reaches the model as its first failures and the summary; the full output is saved to a file it can read when it needs more.
+- **Knows the project.** The model is told the project's type and real commands (install, test, type check, run) and gets a short map of files and main symbols, computed once per session so the server's cache holds.
 - **`/undo` for a whole request.** Before each request the project folder is snapshotted in a separate git repository (your `.git` is never touched). `/undo` puts back everything the last request changed, including changes made by shell commands.
 - **Modes.** Shift+Tab cycles normal, plan and your skills. Plan mode only reads and proposes, then offers to execute; the approved steps stay pinned above the input and are ticked as the model works, even if the conversation is compacted. Any [Agent Skill](https://agentskills.io) can be a mode, loaded only when you pick it. Bundled: `translate` (with a project glossary), `slides` (one HTML file) and `summarize`.
 - **Cache-friendly.** Nothing earlier in the conversation is rewritten, so hybrid models such as Qwen keep their prompt cache. A warning shows when a turn misses it.
@@ -48,6 +49,7 @@ Start it in a project folder and ask for what you need.
 | Shift+Tab | Next mode: normal, plan, skills |
 | `/mode` | Pick a mode from a list |
 | `/undo` | Undo everything the last request changed |
+| `/map` | Show the project map the model sees, and refresh it |
 | `/checks` | Run the project's checks now; `off` and `on` stop and resume running them after edits |
 | `/server` | Switch model servers, add one, or `remove <name>` |
 | `/plan` | The plan being executed; `clear` drops it |
@@ -76,6 +78,7 @@ The first time you pick a skill that did not come with Castaway, it shows where 
 | `CASTAWAY_NO_CHECKS=1` | Do not run the project's checks after edits |
 | `CASTAWAY_NO_READ_FIRST=1` | Do not require a read before an edit |
 | `CASTAWAY_NO_TRIM=1` | Send long command output to the model untrimmed |
+| `CASTAWAY_NO_PROFILE=1`, `CASTAWAY_NO_MAP=1` | Leave the project profile or the project map out of the prompt |
 | `CASTAWAY_CHECK_TIMEOUT` | Time limit of each check command, in seconds (default 180) |
 | `CASTAWAY_ALLOW_DOWNLOADS=1` | Let Pi use the network at startup |
 | `CASTAWAY_SKILLS=1` | Let Pi advertise skills to the model on its own |

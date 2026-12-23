@@ -11,7 +11,7 @@ import { join } from "node:path";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { projectRoot } from "../instructions/select.ts";
 import { trimOutput } from "../output-trim/trim.ts";
-import { type Check, detectChecks, ranCheck } from "./detect.ts";
+import { type Check, detectChecks, ranCheck } from "../project/profile.ts";
 import { allowedChecks, checksPath, saveAllowedChecks } from "./store.ts";
 
 /** How many times one request is sent back to the model with failing checks. */
