@@ -6,6 +6,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { projectRoot } from "../instructions/select.ts";
+import { setChangeProbe } from "../shared/changes.ts";
 import { type Change, canSnapshot, gitAvailable, ShadowRepo, type Snapshot } from "./snapshots.ts";
 
 const MAX_LISTED = 12;
@@ -38,6 +39,12 @@ export default function undo(pi: ExtensionAPI): void {
     } else {
       repo = new ShadowRepo(root, join(agentDir, "snapshots"));
     }
+    // Other extensions may ask what the current request changed so far.
+    setChangeProbe(async () => {
+      const snap = stack.at(-1);
+      if (!repo || !snap) return undefined;
+      return (await repo.changesSince(snap)).changes.map((c) => c.path);
+    });
   });
 
   pi.on("before_agent_start", async (event, ctx) => {

@@ -51,7 +51,7 @@ See docs/research-pain-points.md, item 1. On hybrid/recurrent models llama.cpp r
 
 ## F5: reliability for small models
 - [x] Loop breaker: the 3rd identical tool call in a row is blocked with "change approach or stop"; a new user request resets it.
-- [ ] Verified edits: results report what actually changed; flag final claims about files that did not change.
+- [x] Verified edits: edit and write results report what really changed (`Changed: +2 -1 lines.`, `Nothing changed: …`); when the final answer says a file was changed and it was not (checked against edit/write calls and the undo snapshot, so commands count), the user is warned and the model is told on the next turn. Claims are read from past-tense sentences only, in English and Portuguese, and err toward silence.
 - [x] Tool-call repair, before validation: argument text that is not valid JSON (trailing commas, single quotes, unquoted keys, a code fence, a missing bracket) and argument names from other agents (`file_path`, `old_string`, `cmd`). Pi 1.11 already ignores invented keys, coerces types and fixes bad string escapes. Repairs are counted in `/castaway`. Verified through Pi's real loop with a fake server; not seen yet with a real model.
 - [x] Edit repair: new files get a final newline; an oldText ending in a newline the file lacks is trimmed.
 - [x] Helpful edit failures: when oldText is not found, the error shows the closest text in the file and its line numbers.
