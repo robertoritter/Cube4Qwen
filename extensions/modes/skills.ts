@@ -2,7 +2,7 @@
 // Nothing is sent to the model until the user switches to a skill's mode.
 
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 
 export interface Skill {
   name: string;
@@ -12,12 +12,21 @@ export interface Skill {
   body: string;
 }
 
+/** Skill folders that come with a project, which may be someone else's repository. */
+export function projectSkillDirs(projectRoot: string): string[] {
+  return [".castaway", ".agents", ".claude"].map((tool) => join(projectRoot, tool, "skills"));
+}
+
+/** True for a skill found in the project's own skill folders. Nothing is a project skill when started from the home folder. */
+export function isProjectSkill(skillDir: string, projectRoot: string, home: string): boolean {
+  if (resolve(projectRoot) === resolve(home)) return false;
+  return projectSkillDirs(projectRoot).some((dir) => resolve(dir) === dirname(resolve(skillDir)));
+}
+
 /** Skill folders, most specific first: the project's own wins over the user's. */
 export function skillDirs(projectRoot: string, home: string, agentDir: string, bundled?: string): string[] {
   return [
-    join(projectRoot, ".castaway", "skills"),
-    join(projectRoot, ".agents", "skills"),
-    join(projectRoot, ".claude", "skills"),
+    ...projectSkillDirs(projectRoot),
     join(agentDir, "skills"),
     join(home, ".agents", "skills"),
     join(home, ".claude", "skills"),

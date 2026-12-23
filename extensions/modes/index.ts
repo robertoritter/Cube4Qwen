@@ -13,7 +13,7 @@ import { agentDir } from "../server/config.ts";
 import { loadServers, setModeModel } from "../server/servers.ts";
 import { allModes, hasPlan, type Mode, modeName, modeSection, nextMode, planBlocks } from "./modes.ts";
 import { inspectSkill, reviewText } from "./review.ts";
-import { findSkills, parseSkill, type Skill, skillDirs } from "./skills.ts";
+import { findSkills, isProjectSkill, parseSkill, type Skill, skillDirs } from "./skills.ts";
 import { approvalState, approvalsPath, approveSkill, isBundled } from "./trust.ts";
 import { doneMarkers, extractSteps, markDone, planSection, planWidget, type Step } from "./plan.ts";
 
@@ -72,6 +72,15 @@ export default function modes(pi: ExtensionAPI): void {
     return true;
   }
 
+  /**
+   * A project's skills come with the repository, so they stay out of Shift+Tab until the
+   * user has reviewed them with /mode <name>, and leave it again when their files change.
+   */
+  function hidden(skill: Skill, ctx: ExtensionContext): boolean {
+    if (!isProjectSkill(skill.dir, projectRoot(ctx.cwd, homedir()), homedir())) return false;
+    return approvalState(approvalsPath(agentDir()), skill.dir, inspectSkill(skill.dir)) !== "approved";
+  }
+
   /** False when the mode is a skill the user did not approve; the mode then stays as it was. */
   async function switchTo(mode: Mode, ctx: ExtensionContext): Promise<boolean> {
     if (mode.kind === "skill" && !(await reviewed(mode.skill, ctx))) return false;
@@ -109,6 +118,13 @@ export default function modes(pi: ExtensionAPI): void {
     // The model may read a skill's own files (templates, references) without asking.
     for (const skill of skills) readableRoots().add(skill.dir);
     show(ctx);
+    const waiting = skills.filter((skill) => hidden(skill, ctx)).map((skill) => skill.name);
+    if (waiting.length > 0 && ctx.hasUI) {
+      ctx.ui.notify(
+        `This project comes with skills that are not in Shift+Tab until you review them: ${waiting.join(", ")}. Review one with /mode <name>.`,
+        "info",
+      );
+    }
   });
 
   // The plan being executed, if any (see plan.ts).
@@ -187,7 +203,7 @@ export default function modes(pi: ExtensionAPI): void {
       // A skill that is refused, now or earlier in the session, is passed over.
       let next = nextMode(list, current);
       for (let i = 0; i < list.length; i++) {
-        const skip = next.kind === "skill" && declined.has(next.skill.name);
+        const skip = next.kind === "skill" && (declined.has(next.skill.name) || hidden(next.skill, ctx));
         if (!skip && (await switchTo(next, ctx))) break;
         next = nextMode(list, next);
       }
@@ -249,7 +265,11 @@ export default function modes(pi: ExtensionAPI): void {
       }
       const labels = list.map((m) => {
         const about =
-          m.kind === "normal" ? "edits and runs commands" : m.kind === "plan" ? "reads and proposes a plan" : m.skill.description;
+          m.kind === "normal"
+            ? "edits and runs commands"
+            : m.kind === "plan"
+              ? "reads and proposes a plan"
+              : `${hidden(m.skill, ctx) ? "(from this project, not reviewed) " : ""}${m.skill.description}`;
         const short = about.length > 70 ? `${about.slice(0, 67)}…` : about;
         return `${modeName(m) === modeName(current) ? "● " : "  "}${modeName(m)}: ${short}`;
       });

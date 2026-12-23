@@ -56,7 +56,7 @@ Start it in a project folder and ask for what you need.
 
 Skills are read from `.castaway/skills`, `.agents/skills` and `.claude/skills` in the project and in your home folder. A skill of yours with the same name replaces a bundled one.
 
-The first time you pick a skill that did not come with Castaway, it shows where the skill is from, the scripts in its folder and warning signs (instructions to run something, network use, installs, compiled programs), and asks before using it. It asks again whenever the skill's files change. Approvals are kept in your settings folder.
+The first time you pick a skill that did not come with Castaway, it shows where the skill is from, the scripts in its folder and warning signs (instructions to run something, network use, installs, compiled programs), and asks before using it. It asks again whenever the skill's files change. Approvals are kept in your settings folder. Skills that come inside a project stay out of Shift+Tab until you review them with `/mode <name>`.
 
 ## Environment variables
 
@@ -145,7 +145,7 @@ Abra numa pasta de projeto e peça o que precisa.
 
 As skills são lidas de `.castaway/skills`, `.agents/skills` e `.claude/skills`, no projeto e na sua pasta pessoal. Uma skill sua com o mesmo nome substitui a que vem junto.
 
-Na primeira vez que você escolhe uma skill que não veio com o Castaway, ele mostra de onde ela vem, os scripts da pasta e sinais de alerta (instruções para rodar algo, uso de rede, instalações, programas compilados), e pergunta antes de usar. Pergunta de novo sempre que os arquivos da skill mudam. As aprovações ficam na sua pasta de configuração.
+Na primeira vez que você escolhe uma skill que não veio com o Castaway, ele mostra de onde ela vem, os scripts da pasta e sinais de alerta (instruções para rodar algo, uso de rede, instalações, programas compilados), e pergunta antes de usar. Pergunta de novo sempre que os arquivos da skill mudam. As aprovações ficam na sua pasta de configuração. Skills que vêm dentro de um projeto ficam fora do Shift+Tab até você revisá-las com `/mode <nome>`.
 
 ### Variáveis de ambiente
 

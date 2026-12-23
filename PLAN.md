@@ -83,7 +83,7 @@ Context: Dec 2026 campaign of thousands of fake skills (SKILL.md tells the agent
   - Limit: the check reads the command's text. A script copied out of the skill by one command and run by a later one is not recognized, nor is a path assembled at run time.
   - Limit: false positives. Any command that mentions a skill folder and is not purely reading or managing files asks with the same warning (`cat <skill>/x.md | tee notes`), although it runs no script.
 - [x] Review on first activation: before a skill enters the context, show name, origin folder, scripts and executables in it, and red flags (instructions to run something on install, bundled `node_modules`, binaries, `curl`/network). Approve once; ask again when the content hash changes. Store approvals in the agent dir, never in the project.
-- [ ] Project skills (`.castaway/skills`, `.agents/skills`, `.claude/skills` inside the project) stay hidden from Shift+Tab until the user trusts them.
+- [x] Project skills (`.castaway/skills`, `.agents/skills`, `.claude/skills` inside the project) stay hidden from Shift+Tab until the user trusts them.
 - [ ] A skill folder becomes readable without asking only after that skill is approved (today every skill dir is registered in readableRoots at startup).
 - [ ] Bundled skills (translate, summarize, slides) are trusted out of the box.
 
