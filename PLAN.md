@@ -77,7 +77,7 @@ See docs/research-pain-points.md, item 1. On hybrid/recurrent models llama.cpp r
 - [x] Speed in the footer: tok/s and prompt time per turn.
 - [x] Several servers (/setup adds, /server switches), one Pi provider each; a model per mode (/mode model).
 - [x] Verified on a real task: plan checklist ticked step by step, speed shown, /server and /castaway. Still to check: an "always in this project" rule surviving a restart; a second server and /mode model.
-- [ ] `/exit` closes Castaway, as an alias of Pi's `/quit`.
+- [x] `/exit` closes Castaway, as an alias of Pi's `/quit`.
 
 ## F10: skill supply-chain safety (before 0.1.0)
 Context: Dec 2026 campaign of thousands of fake skills (SKILL.md tells the agent to run a bundled `scripts/doctor.mjs`). Castaway never lets the model pick a skill by itself, but these gaps remain:

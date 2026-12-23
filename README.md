@@ -52,6 +52,7 @@ Start it in a project folder and ask for what you need.
 | `/instructions` | Condensed instruction files; `redo` condenses again |
 | `/castaway` | Each server's model, context and key status |
 | `/thinking` | Reasoning level; `off` really turns reasoning off on llama.cpp |
+| `/exit` | Close Castaway (same as `/quit`) |
 | Ctrl+T | Show or hide reasoning |
 
 Skills are read from `.castaway/skills`, `.agents/skills` and `.claude/skills` in the project and in your home folder. A skill of yours with the same name replaces a bundled one, once you have approved it.
@@ -141,6 +142,7 @@ Abra numa pasta de projeto e peça o que precisa.
 | `/instructions` | Arquivos de instrução condensados; `redo` condensa de novo |
 | `/castaway` | Modelo, contexto e chave de cada servidor |
 | `/thinking` | Nível de raciocínio; `off` desliga o raciocínio de verdade no llama.cpp |
+| `/exit` | Fecha o Castaway (igual ao `/quit`) |
 | Ctrl+T | Mostrar ou esconder o raciocínio |
 
 As skills são lidas de `.castaway/skills`, `.agents/skills` e `.claude/skills`, no projeto e na sua pasta pessoal. Uma skill sua com o mesmo nome substitui a que vem junto, depois que você a aprova.
