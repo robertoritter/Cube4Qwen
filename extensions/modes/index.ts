@@ -12,7 +12,9 @@ import { readableRoots, skillRoots } from "../shared/readable.ts";
 import { agentDir } from "../server/config.ts";
 import { loadServers, setModeModel } from "../server/servers.ts";
 import { allModes, hasPlan, type Mode, modeName, modeSection, nextMode, planBlocks } from "./modes.ts";
-import { findSkills, skillDirs } from "./skills.ts";
+import { inspectSkill, reviewText } from "./review.ts";
+import { findSkills, parseSkill, type Skill, skillDirs } from "./skills.ts";
+import { approvalState, approvalsPath, approveSkill, isBundled } from "./trust.ts";
 import { doneMarkers, extractSteps, markDone, planSection, planWidget, type Step } from "./plan.ts";
 
 function textOf(message: unknown): string {
@@ -40,7 +42,39 @@ export default function modes(pi: ExtensionAPI): void {
   // The model in use before a mode with its own model took over; restored when leaving it.
   let baseModel: { provider: string; id: string } | undefined;
 
-  async function switchTo(mode: Mode, ctx: ExtensionContext): Promise<void> {
+  const USE = "Use this skill";
+  // Skills refused in this session: Shift+Tab passes over them, /mode <name> asks again.
+  const declined = new Set<string>();
+
+  /**
+   * Before a skill's text reaches the model, the user reviews what is in its folder.
+   * Approved once per content: any change to the folder asks again.
+   */
+  async function reviewed(skill: Skill, ctx: ExtensionContext): Promise<boolean> {
+    if (isBundled(skill.dir, BUNDLED_SKILLS)) return true;
+    const report = inspectSkill(skill.dir);
+    const file = approvalsPath(agentDir());
+    const state = approvalState(file, skill.dir, report);
+    if (state !== "approved") {
+      if (!ctx.hasUI) return false;
+      const root = projectRoot(ctx.cwd, homedir());
+      const answer = await ctx.ui.select(reviewText(skill, report, state, root), [USE, "Do not use it"]);
+      if (answer !== USE) {
+        declined.add(skill.name);
+        ctx.ui.notify(`"${skill.name}" was not activated.`, "info");
+        return false;
+      }
+      approveSkill(file, skill.dir, skill.name, report);
+      declined.delete(skill.name);
+    }
+    // Use the text that was just checked, not the one read when the session started.
+    if (report.skillMd !== undefined) skill.body = parseSkill(report.skillMd).body;
+    return true;
+  }
+
+  /** False when the mode is a skill the user did not approve; the mode then stays as it was. */
+  async function switchTo(mode: Mode, ctx: ExtensionContext): Promise<boolean> {
+    if (mode.kind === "skill" && !(await reviewed(mode.skill, ctx))) return false;
     current = mode;
     show(ctx);
     const wanted = loadServers(agentDir())?.modeModels[modeName(mode)];
@@ -53,14 +87,15 @@ export default function modes(pi: ExtensionAPI): void {
       target = baseModel;
       baseModel = undefined;
     }
-    if (!target || (ctx.model?.provider === target.provider && ctx.model.id === target.id)) return;
+    if (!target || (ctx.model?.provider === target.provider && ctx.model.id === target.id)) return true;
     const model = ctx.modelRegistry.find(target.provider, target.id);
     if (!model) {
       if (ctx.hasUI) ctx.ui.notify(`The model for ${modeName(mode)} mode (${target.provider}/${target.id}) is not available.`, "warning");
-      return;
+      return true;
     }
     await pi.setModel(model);
     if (ctx.hasUI) ctx.ui.notify(`${modeName(mode)} mode: using ${target.id}`, "info");
+    return true;
   }
 
   pi.on("session_start", (_event, ctx) => {
@@ -149,7 +184,13 @@ export default function modes(pi: ExtensionAPI): void {
   pi.registerShortcut("shift+tab", {
     description: "Switch mode (normal, plan, skills)",
     handler: async (ctx) => {
-      await switchTo(nextMode(list, current), ctx);
+      // A skill that is refused, now or earlier in the session, is passed over.
+      let next = nextMode(list, current);
+      for (let i = 0; i < list.length; i++) {
+        const skip = next.kind === "skill" && declined.has(next.skill.name);
+        if (!skip && (await switchTo(next, ctx))) break;
+        next = nextMode(list, next);
+      }
       if (current.kind === "normal") ctx.ui.notify("normal mode", "info");
     },
   });
@@ -203,7 +244,8 @@ export default function modes(pi: ExtensionAPI): void {
       if (wanted) {
         const mode = list.find((m) => modeName(m) === wanted);
         if (!mode) return ctx.ui.notify(`No mode "${wanted}". Modes: ${list.map(modeName).join(", ")}`, "warning");
-        return switchTo(mode, ctx);
+        await switchTo(mode, ctx);
+        return undefined;
       }
       const labels = list.map((m) => {
         const about =
