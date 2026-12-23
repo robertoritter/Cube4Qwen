@@ -43,6 +43,8 @@ test("files a final answer claims to have changed", () => {
     "The tests passed. See https://example.com/changed.html and version 1.2.",
     "I updated the function, e.g. the divide one.",
     "soma.py already had it, so nothing was updated.",
+    'Dizer que "atualizei soma.py" era falso: nenhuma alteração foi feita.',
+    "The harness said that “I updated soma.py” was wrong.",
   ]) assert.deepEqual(claimedFiles(text), [], text);
 });
 
@@ -167,6 +169,7 @@ test("outcomes a final answer states as fact", () => {
     "All tests must pass before merging.",
     "```\nall tests passed\n```",
     "I added three tests.",
+    'Dizer que "todos os testes passam" era falso: nenhum comando de teste foi executado.',
   ]) assert.deepEqual(claimedOutcomes(text), [], text);
 });
 

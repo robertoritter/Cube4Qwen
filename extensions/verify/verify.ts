@@ -44,12 +44,17 @@ const FILE = /(?<![\w/.:-])((?:\.{1,2}\/)?(?:[\w-][\w.-]*\/)*[\w-][\w.-]*\.[A-Za
 /** Not file names, although they look like one. */
 const NOT_A_FILE = /^(e\.g|i\.e|etc|vs|p\.ex|ex)$/i;
 
+/** The text without code blocks and without quoted passages: a quoted sentence is talked about, not stated. */
+function proseOf(text: string): string {
+  return text.replace(/```[\s\S]*?(```|$)/g, "\n").replace(/"[^"\n]*"|“[^”\n]*”|«[^»\n]*»/g, " ");
+}
+
 /**
  * Files the text says were changed: named in a sentence with a past-tense change verb.
  * Code blocks and sentences that plan, deny or ask are skipped, so this errs toward silence.
  */
 export function claimedFiles(text: string): string[] {
-  const prose = text.replace(/```[\s\S]*?(```|$)/g, "\n");
+  const prose = proseOf(text);
   const found: string[] = [];
   for (const sentence of prose.split(/\n|(?<=[.!?])\s+/)) {
     if (!CLAIM.test(sentence) || NOT_A_CLAIM.test(sentence)) continue;
@@ -95,7 +100,7 @@ const BACKS: Record<Outcome, RegExp> = {
 
 /** Outcomes the text states as fact ("all tests pass", "it builds without errors"). */
 export function claimedOutcomes(text: string): Outcome[] {
-  const prose = text.replace(/```[\s\S]*?(```|$)/g, "\n");
+  const prose = proseOf(text);
   const found: Outcome[] = [];
   for (const sentence of prose.split(/\n|(?<=[.!?])\s+/)) {
     if (NOT_AN_OUTCOME.test(sentence)) continue;
