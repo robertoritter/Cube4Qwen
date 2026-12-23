@@ -1,49 +1,46 @@
 // Images: a pasted or dragged image reaches the model as an image, not as a path to open.
 
-import { closeSync, existsSync, openSync, readFileSync, readSync, statSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { realPath } from "../shared/paths.ts";
 import { readableRoots } from "../shared/readable.ts";
-import { hasWords, imagesNamedIn, imageType, isPastedFile, NO_QUESTION, withMarkers, type NamedImage } from "./images.ts";
-
-/** Larger files are left as a path: Pi resizes what is attached, but the file is read whole first. */
-const MAX_BYTES = 20 * 1024 * 1024;
-
-function isFile(path: string): boolean {
-  try {
-    return existsSync(path) && statSync(path).isFile();
-  } catch {
-    return false;
-  }
-}
+import { ImageBox, imageFileType, withImageMarkers } from "./box.ts";
+import { hasWords, imagesNamedIn, isPastedFile, NO_QUESTION, withMarkers, type NamedImage } from "./images.ts";
 
 function load(path: string): { type: "image"; data: string; mimeType: string } | undefined {
+  const mimeType = imageFileType(path);
+  if (!mimeType) return undefined;
   try {
-    if (statSync(path).size > MAX_BYTES) return undefined;
-    const head = new Uint8Array(12);
-    const fd = openSync(path, "r");
-    try {
-      readSync(fd, head, 0, 12, 0);
-    } finally {
-      closeSync(fd);
-    }
-    const mimeType = imageType(head);
-    return mimeType ? { type: "image", data: readFileSync(path).toString("base64"), mimeType } : undefined;
+    return { type: "image", data: readFileSync(path).toString("base64"), mimeType };
   } catch {
     return undefined;
   }
 }
 
 export default function images(pi: ExtensionAPI): void {
+  const box = new ImageBox();
+
+  // The input box shows "[image 1]" as soon as an image is pasted or dropped.
+  pi.on("session_start", async (_event, ctx) => {
+    if (!ctx.hasUI || process.env.CASTAWAY_NO_IMAGE_MARKERS === "1" || ctx.ui.getEditorComponent()) return;
+    // Loaded here, not at the top: only an interactive session needs Pi's editor.
+    const { CustomEditor } = await import("@earendil-works/pi-coding-agent");
+    const Editor = withImageMarkers(CustomEditor, box);
+    ctx.ui.setEditorComponent((tui, theme, keybindings) => new Editor(tui, theme, keybindings, { embedWorkingStatus: true }));
+  });
+
   pi.on("input", (event, ctx) => {
-    const named = imagesNamedIn(event.text, isFile);
+    // Markers still in the message become their paths again; from here on it is as if typed.
+    const typed = box.expand(event.text);
+    const named = imagesNamedIn(typed, (path) => imageFileType(path) !== undefined);
     // Castaway's own paste files may be read without a question, whatever the server takes.
     // Both spellings: the temp folder is reached through a symlink on macOS.
     for (const image of named) if (isPastedFile(image.path)) readableRoots().add(image.path).add(realPath(image.path));
 
     const given = event.images ?? [];
     const takesImages = ctx.model?.input.includes("image") === true && process.env.CASTAWAY_NO_IMAGE_ATTACH !== "1";
-    if (!takesImages) return { action: "continue" };
+    const unchanged = typed === event.text ? ({ action: "continue" } as const) : ({ action: "transform", text: typed, images: event.images } as const);
+    if (!takesImages) return unchanged;
 
     const attached: NamedImage[] = [];
     const loaded = [...given];
@@ -53,9 +50,9 @@ export default function images(pi: ExtensionAPI): void {
       attached.push(image);
       loaded.push(content);
     }
-    if (loaded.length === 0) return { action: "continue" };
+    if (loaded.length === 0) return unchanged;
 
-    let text = withMarkers(event.text, attached, isPastedFile);
+    let text = withMarkers(typed, attached, isPastedFile);
     // An image alone leaves the model guessing what is wanted.
     if (!hasWords(text)) text = [text.trim(), NO_QUESTION].filter((part) => part.length > 0).join("\n");
     if (attached.length === 0 && text === event.text) return { action: "continue" };
