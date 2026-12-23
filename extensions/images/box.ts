@@ -78,9 +78,15 @@ export class ImageBox {
   expand(text: string): string {
     const files = this.files;
     this.files = new Map();
-    return text.replace(MARKER, (marker) => {
+    // A path must stand apart to be read back: markers typed side by side would run together.
+    return text.replace(MARKER, (marker, _n: string, at: number) => {
       const path = files.get(marker);
-      return path === undefined ? marker : escaped(path);
+      if (path === undefined) return marker;
+      const before = at > 0 && !/\s/.test(text[at - 1] ?? "") ? " " : "";
+      const rest = text.slice(at + marker.length);
+      // The next marker brings its own space.
+      const after = /^\S/.test(rest) && !/^\[image \d+/.test(rest) ? " " : "";
+      return `${before}${escaped(path)}${after}`;
     });
   }
 }
@@ -88,6 +94,7 @@ export class ImageBox {
 /** The part of an editor this needs; Pi's editor has both. */
 export interface EditorBase {
   getText(): string;
+  getCursor?(): { line: number; col: number };
   insertTextAtCursor(text: string): void;
   handleInput(data: string): void;
 }
@@ -100,15 +107,26 @@ const BRACKETED_PASTE = /^\x1b\[200~([\s\S]*)\x1b\[201~$/;
  */
 export function withImageMarkers<T extends new (...args: any[]) => EditorBase>(Base: T, box: ImageBox): T {
   return class extends Base {
+    /** A marker with a space on each side where it would touch other text. */
+    private spaced(marked: string): string {
+      const cursor = this.getCursor?.();
+      if (!cursor) return marked;
+      const line = this.getText().split("\n")[cursor.line] ?? "";
+      const before = cursor.col > 0 && /\S/.test(line[cursor.col - 1] ?? "") && /^\S/.test(marked) ? " " : "";
+      const after = /\S/.test(line[cursor.col] ?? "") && /\S$/.test(marked) ? " " : "";
+      return `${before}${marked}${after}`;
+    }
+
     override insertTextAtCursor(text: string): void {
-      super.insertTextAtCursor(box.mark(text, this.getText()) ?? text);
+      const marked = box.mark(text, this.getText());
+      super.insertTextAtCursor(marked === undefined ? text : this.spaced(marked));
     }
 
     override handleInput(data: string): void {
       const pasted = BRACKETED_PASTE.exec(data)?.[1];
       const marked = pasted === undefined ? undefined : box.mark(pasted, this.getText());
       if (marked === undefined) super.handleInput(data);
-      else super.insertTextAtCursor(marked);
+      else super.insertTextAtCursor(this.spaced(marked));
     }
   };
 }

@@ -151,6 +151,9 @@ class FakeEditor {
   getText() {
     return this.text;
   }
+  getCursor() {
+    return { line: 0, col: this.text.length };
+  }
   /** @param {string} text */
   insertTextAtCursor(text) {
     this.text += text;
@@ -175,6 +178,12 @@ test("the input box shows a marker as soon as an image is pasted or dropped", ()
   // Several files in one drop, numbered in order.
   editor.handleInput(`\x1b[200~ ${pasted} '${dragged}'\x1b[201~`);
   assert.equal(editor.text, "[image 1] e [image 2: tela 1.png] [image 3] [image 4: tela 1.png]");
+  // One right after another: a space keeps the markers apart.
+  const twice = new Editor();
+  twice.insertTextAtCursor(pasted);
+  twice.insertTextAtCursor(pasted);
+  twice.handleInput(`\x1b[200~${dragged.replaceAll(" ", "\\ ")}\x1b[201~`);
+  assert.equal(twice.text, "[image 1] [image 2] [image 3: tela 1.png]");
 
   // Anything else goes in as it came: plain text, a path among words, a .png that is no image, keys.
   const plain = new Editor();
@@ -201,6 +210,10 @@ test("markers go back to paths when the message is sent; a deleted marker sends 
   const c = box.mark(pasted, b) ?? "";
   assert.equal(c, "[image 3]");
   assert.equal(box.expand(`${b} ${c}`), `${dragged.replaceAll(" ", "\\ ")} ${pasted}`);
+  // Markers left touching each other or a word still come out as separate paths.
+  const x = box.mark(pasted, "") ?? "";
+  const y = box.mark(dragged, x) ?? "";
+  assert.equal(box.expand(`veja${x}${y}agora`), `veja ${pasted} ${dragged.replaceAll(" ", "\\ ")} agora`);
   // Everything deleted, then a new image: numbering starts again.
   box.mark(pasted, "");
   assert.equal(box.mark(dragged, "nada aqui"), "[image 1: tela 1.png]");
