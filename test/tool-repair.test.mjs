@@ -99,7 +99,7 @@ test("a message is repaired without touching the original; good messages give no
 test("the extension replaces the message, counts repairs and can be turned off", async () => {
   /** @type {Record<string, any>} */
   const handlers = {};
-  toolRepair(/** @type {any} */ ({ on: (/** @type {string} */ name, /** @type {unknown} */ fn) => (handlers[name] = fn) }));
+  toolRepair(/** @type {any} */ ({ on: (/** @type {string} */ name, /** @type {unknown} */ fn) => (handlers[name] = fn), getActiveTools: () => ["read", "edit", "write", "bash"] }));
   const before = repairCount();
   const message = assistant([{ type: "toolCall", id: "1", name: "bash", arguments: { cmd: "ls" } }]);
   const result = await handlers.message_end({ type: "message_end", message }, {});
@@ -119,4 +119,62 @@ test("the extension replaces the message, counts repairs and can be turned off",
     if (env === undefined) delete process.env.CASTAWAY_NO_REPAIR;
     else process.env.CASTAWAY_NO_REPAIR = env;
   }
+});
+
+test("a tool call written as text is found, in the formats local models use", async () => {
+  const { findToolCalls } = await import("../extensions/tool-repair/rescue.ts");
+  const tools = ["read", "bash", "edit"];
+  const calls = (/** @type {string} */ text) => findToolCalls(text, tools).map((c) => [c.name, c.arguments]);
+  assert.deepEqual(calls('Let me look.\n<tool_call>\n{"name": "read", "arguments": {"path": "a.py"}}\n</tool_call>'), [["read", { path: "a.py" }]]);
+  assert.deepEqual(calls('<tool_call>{"name": "bash", "arguments": {"command": "ls",}}'), [["bash", { command: "ls" }]], "no closing tag, trailing comma");
+  assert.deepEqual(calls('<tool_call>{"name": "bash", "arguments": "{\\"command\\": \\"ls\\"}"}</tool_call>'), [["bash", { command: "ls" }]]);
+  assert.deepEqual(calls("<function=read>\n<parameter=path>\na.py\n</parameter>\n</function>"), [["read", { path: "a.py" }]]);
+  assert.deepEqual(calls('<function=edit><parameter=path>a.py</parameter><parameter=edits>[{"oldText": "a", "newText": "b"}]</parameter></function>'), [
+    ["edit", { path: "a.py", edits: [{ oldText: "a", newText: "b" }] }],
+  ]);
+  assert.deepEqual(calls('```json\n{"name": "read", "arguments": {"path": "a.py"}}\n```'), [["read", { path: "a.py" }]]);
+  // Unknown tools, plain JSON and prose are not calls.
+  for (const text of ['<tool_call>{"name": "launch", "arguments": {}}</tool_call>', '```json\n{"name": "x", "version": "1"}\n```', "I would call read on a.py.", '{"name": "read", "arguments": {"path": "a.py"}}']) {
+    assert.deepEqual(calls(text), [], text);
+  }
+});
+
+test("a call left in the answer, or at the end of the reasoning, becomes a real tool call", async () => {
+  const { rescueToolCalls } = await import("../extensions/tool-repair/rescue.ts");
+  const tools = ["read", "bash"];
+  let n = 0;
+  const id = () => `id${++n}`;
+  const call = '<tool_call>\n{"name": "read", "arguments": {"path": "a.py"}}\n</tool_call>';
+  const inText = { role: "assistant", stopReason: "stop", content: [{ type: "thinking", thinking: "hm" }, { type: "text", text: `I will read it.\n${call}` }] };
+  const out = rescueToolCalls(inText, tools, id);
+  assert.deepEqual(out?.message.content, [
+    { type: "thinking", thinking: "hm" },
+    { type: "text", text: "I will read it." },
+    { type: "toolCall", id: "id1", name: "read", arguments: { path: "a.py" } },
+  ]);
+  assert.equal(out?.message.stopReason, "toolUse");
+  assert.equal(inText.content.length, 2, "the original is not touched");
+
+  // Only reasoning, ending in a call: the last one is taken.
+  const inThinking = { role: "assistant", stopReason: "stop", content: [{ type: "thinking", thinking: `maybe ${call.replace("a.py", "b.py")} or rather ${call}` }, { type: "text", text: "" }] };
+  const fromThinking = rescueToolCalls(inThinking, tools, id);
+  assert.deepEqual(fromThinking?.message.content.at(-1), { type: "toolCall", id: "id2", name: "read", arguments: { path: "a.py" } });
+  assert.equal(fromThinking?.rescued, 1);
+
+  // An answer in words wins over a call the reasoning only considered.
+  assert.equal(rescueToolCalls({ role: "assistant", stopReason: "stop", content: [{ type: "thinking", thinking: call }, { type: "text", text: "Done." }] }, tools, id), undefined);
+  // Messages that already call a tool, were cut, or are not the model's are left alone.
+  assert.equal(rescueToolCalls({ role: "assistant", stopReason: "toolUse", content: [{ type: "text", text: call }, { type: "toolCall", id: "x", name: "read", arguments: {} }] }, tools, id), undefined);
+  assert.equal(rescueToolCalls({ role: "assistant", stopReason: "length", content: [{ type: "text", text: call }] }, tools, id), undefined);
+  assert.equal(rescueToolCalls({ role: "user", stopReason: "stop", content: [{ type: "text", text: call }] }, tools, id), undefined);
+});
+
+test("the extension rescues and repairs in one pass", () => {
+  /** @type {Record<string, any>} */
+  const handlers = {};
+  toolRepair(/** @type {any} */ ({ on: (/** @type {string} */ name, /** @type {unknown} */ fn) => (handlers[name] = fn), getActiveTools: () => ["read"] }));
+  const before = repairCount();
+  const out = handlers.message_end({ message: { role: "assistant", stopReason: "stop", content: [{ type: "text", text: '<tool_call>{"name": "read", "arguments": {"file_path": "a.py"}}</tool_call>' }] } });
+  assert.deepEqual(out.message.content.map((/** @type {any} */ c) => [c.type, c.name, c.arguments]), [["toolCall", "read", { path: "a.py" }]]);
+  assert.equal(repairCount(), before + 2);
 });
