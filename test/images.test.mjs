@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import images from "../extensions/images/index.ts";
-import { ImageBox, withImageMarkers } from "../extensions/images/box.ts";
+import { ImageBox, typedPath, withImageMarkers } from "../extensions/images/box.ts";
 import { hasWords, imagesNamedIn, imageType, isPastedFile, NO_QUESTION, withMarkers } from "../extensions/images/images.ts";
 import { needsApproval } from "../extensions/permissions/policy.ts";
 import { realPath } from "../extensions/shared/paths.ts";
@@ -25,7 +25,7 @@ afterEach(() => {
 
 test("image paths in a message: pasted, dragged, quoted, with spaces", () => {
   const all = (/** @type {string} */ _path) => true;
-  const paths = (/** @type {string} */ text, /** @type {(path: string) => boolean} */ exists = all) => imagesNamedIn(text, exists).map((i) => i.path);
+  const paths = (/** @type {string} */ text, /** @type {(path: string) => boolean} */ exists = all) => imagesNamedIn(text, exists, false).map((i) => i.path);
   assert.deepEqual(paths("o que tem em /tmp/a.png?"), ["/tmp/a.png"]);
   assert.deepEqual(paths("veja /tmp/a.png, /tmp/b.JPG e /tmp/c.webp."), ["/tmp/a.png", "/tmp/b.JPG", "/tmp/c.webp"]);
   assert.deepEqual(paths("compare '/tmp/My Shot.png' com \"/tmp/b c.jpeg\""), ["/tmp/My Shot.png", "/tmp/b c.jpeg"]);
@@ -37,7 +37,21 @@ test("image paths in a message: pasted, dragged, quoted, with spaces", () => {
   // Not there, not absolute, or not an image: left alone.
   assert.deepEqual(paths("veja /tmp/a.png", () => false), []);
   assert.deepEqual(paths("edite assets/logo.png e /tmp/notes.txt e https://x.dev/a.png"), []);
-  assert.equal(imagesNamedIn("'/tmp/a b.png'", all)[0]?.raw, "'/tmp/a b.png'");
+  assert.equal(imagesNamedIn("'/tmp/a b.png'", all, false)[0]?.raw, "'/tmp/a b.png'");
+});
+
+test("image paths the way Windows writes them", () => {
+  const all = (/** @type {string} */ _path) => true;
+  const paths = (/** @type {string} */ text, /** @type {(path: string) => boolean} */ exists = all) => imagesNamedIn(text, exists, true).map((i) => i.path);
+  assert.deepEqual(paths("o que tem em C:\\Users\\me\\a.png?"), ["C:\\Users\\me\\a.png"]);
+  assert.deepEqual(paths("veja C:/shots/a.png, d:\\b.JPG."), ["C:/shots/a.png", "d:\\b.JPG"]);
+  // A backslash is a separator there, never an escape; spaces need quotes or a line of their own.
+  assert.deepEqual(paths('compare "C:\\My Shots\\tela 1.png" agora'), ["C:\\My Shots\\tela 1.png"]);
+  assert.deepEqual(paths("C:\\My Shots\\tela 1.png", (p) => p.includes(" ")), ["C:\\My Shots\\tela 1.png"]);
+  assert.deepEqual(paths("edite assets\\logo.png e /tmp/a.png e https://x.dev/a.png"), []);
+  assert.equal(typedPath("C:\\My Shots\\a.png", true), '"C:\\My Shots\\a.png"');
+  assert.equal(typedPath("C:\\shots\\a.png", true), "C:\\shots\\a.png");
+  assert.equal(typedPath("/tmp/my shots/a.png", false), "/tmp/my\\ shots/a.png");
 });
 
 test("the image type comes from the bytes, not the name", () => {
@@ -96,7 +110,7 @@ test("a pasted or dragged image is attached before the message is sent", () => {
 
   assert.deepEqual(send(`o que diz ${pasted}?`), { action: "transform", text: "o que diz [image 1]?", images: [image] });
   // Dragged: escaped spaces, quoted, or alone on its line; the path stays, for the user may refer to it.
-  for (const typed of [dragged.replaceAll(" ", "\\ "), `'${dragged}'`]) {
+  for (const typed of [typedPath(dragged), `'${dragged}'`]) {
     assert.deepEqual(send(`descreva ${typed} por favor`), { action: "transform", text: `descreva [image 1: ${dragged}] por favor`, images: [image] });
   }
   assert.equal(send(`compare\n${dragged}\n${pasted}`).images.length, 2);
@@ -173,7 +187,7 @@ test("the input box shows a marker as soon as an image is pasted or dropped", ()
   editor.insertTextAtCursor(pasted); // Ctrl+V
   assert.equal(editor.text, "[image 1]");
   editor.insertTextAtCursor(" e ");
-  editor.handleInput(`\x1b[200~${dragged.replaceAll(" ", "\\ ")}\x1b[201~`); // dropped on the terminal
+  editor.handleInput(`\x1b[200~${typedPath(dragged)}\x1b[201~`); // dropped on the terminal
   assert.equal(editor.text, "[image 1] e [image 2: tela 1.png]");
   // Several files in one drop, numbered in order.
   editor.handleInput(`\x1b[200~ ${pasted} '${dragged}'\x1b[201~`);
@@ -182,7 +196,7 @@ test("the input box shows a marker as soon as an image is pasted or dropped", ()
   const twice = new Editor();
   twice.insertTextAtCursor(pasted);
   twice.insertTextAtCursor(pasted);
-  twice.handleInput(`\x1b[200~${dragged.replaceAll(" ", "\\ ")}\x1b[201~`);
+  twice.handleInput(`\x1b[200~${typedPath(dragged)}\x1b[201~`);
   assert.equal(twice.text, "[image 1] [image 2] [image 3: tela 1.png]");
 
   // Anything else goes in as it came: plain text, a path among words, a .png that is no image, keys.
@@ -200,7 +214,7 @@ test("markers go back to paths when the message is sent; a deleted marker sends 
   const first = box.mark(pasted, "") ?? "";
   const second = box.mark(`'${dragged}'`, first) ?? "";
   assert.deepEqual([first, second], ["[image 1]", "[image 2: tela 1.png]"]);
-  assert.equal(box.expand(`compare ${first} com ${second}`), `compare ${pasted} com ${dragged.replaceAll(" ", "\\ ")}`);
+  assert.equal(box.expand(`compare ${first} com ${second}`), `compare ${pasted} com ${typedPath(dragged)}`);
   // The box is empty after a send: the same marker is now only text.
   assert.equal(box.expand("veja [image 1]"), "veja [image 1]");
 
@@ -209,11 +223,11 @@ test("markers go back to paths when the message is sent; a deleted marker sends 
   const b = box.mark(dragged, a) ?? "";
   const c = box.mark(pasted, b) ?? "";
   assert.equal(c, "[image 3]");
-  assert.equal(box.expand(`${b} ${c}`), `${dragged.replaceAll(" ", "\\ ")} ${pasted}`);
+  assert.equal(box.expand(`${b} ${c}`), `${typedPath(dragged)} ${pasted}`);
   // Markers left touching each other or a word still come out as separate paths.
   const x = box.mark(pasted, "") ?? "";
   const y = box.mark(dragged, x) ?? "";
-  assert.equal(box.expand(`veja${x}${y}agora`), `veja ${pasted} ${dragged.replaceAll(" ", "\\ ")} agora`);
+  assert.equal(box.expand(`veja${x}${y}agora`), `veja ${pasted} ${typedPath(dragged)} agora`);
   // Everything deleted, then a new image: numbering starts again.
   box.mark(pasted, "");
   assert.equal(box.mark(dragged, "nada aqui"), "[image 1: tela 1.png]");
@@ -244,6 +258,6 @@ test("a message written with markers is sent as one with the paths typed out", (
     assert.equal(editor.text, "[image 1]");
     // A marker nobody put in the box is plain text to the input handler.
     assert.deepEqual(send("o que é [image 1]?"), { action: "continue" });
-    assert.deepEqual(send(`o que é ${dragged.replaceAll(" ", "\\ ")}?`), { action: "transform", text: `o que é [image 1: ${dragged}]?`, images: [image] });
+    assert.deepEqual(send(`o que é ${typedPath(dragged)}?`), { action: "transform", text: `o que é [image 1: ${dragged}]?`, images: [image] });
   });
 });

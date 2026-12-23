@@ -4,7 +4,7 @@ import { existsSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { realPath, within } from "../shared/paths.ts";
+import { shellPath, realPath, within } from "../shared/paths.ts";
 import { expandHome, skillRunBy } from "./skill-scripts.ts";
 
 /** Commands that run without asking: read-only inspection, tests and type checks. */
@@ -44,9 +44,10 @@ function pointsOutside(command: string, root?: string): boolean {
     .some((raw) => {
       const arg = raw.replace(/^["']|["']$/g, "");
       if (/^\.\.(\/|$)/.test(arg) || arg.includes("/../")) return true;
-      if (!/^(\/|~)/.test(arg)) return false;
+      // A drive path (C:/Users) is absolute on Windows; Git Bash also writes it as /c/Users.
+      if (!/^(\/|~|[A-Za-z]:[\\/])/.test(arg)) return false;
       if (!root) return true;
-      const path = arg.startsWith("~") ? join(homedir(), arg.slice(1)) : arg;
+      const path = arg.startsWith("~") ? join(homedir(), arg.slice(1)) : shellPath(arg);
       return !insideProject(root, path);
     });
 }
@@ -160,7 +161,7 @@ export function stripCdToRoot(command: string, root: string): string {
     const m = /^cd\s+("[^"]+"|'[^']+'|\S+)\s*&&\s*/.exec(c);
     if (!m?.[1]) return c;
     const target = m[1].replace(/^["']|["']$/g, "");
-    const abs = resolve(realRoot, target);
+    const abs = resolve(realRoot, shellPath(target));
     const real = existsSync(abs) ? realpathSync(abs) : abs;
     if (real !== realRoot) return c;
     c = c.slice(m[0].length).trim();
@@ -174,7 +175,7 @@ export function stripCdIntoProject(command: string, root: string): string {
     const m = /^cd\s+("[^"]+"|'[^']+'|\S+)\s*&&\s*/.exec(c);
     if (!m?.[1]) return c;
     const target = m[1].replace(/^["']|["']$/g, "");
-    const path = target.startsWith("~") ? join(homedir(), target.slice(1)) : target;
+    const path = target.startsWith("~") ? join(homedir(), target.slice(1)) : shellPath(target);
     if (!insideProject(root, path)) return c;
     c = c.slice(m[0].length).trim();
   }
@@ -252,8 +253,8 @@ export function copyFromReadable(command: string, root: string, readable: readon
   if (!m?.[1] || !m[2]) return undefined;
   // The shell expands ~, variables and substitutions; such a path is not what it looks like.
   if ([m[1], m[2]].some((word) => /^~|[$`]/.test(word))) return undefined;
-  const src = unquote(m[1]);
-  const dest = unquote(m[2]);
+  const src = shellPath(unquote(m[1]));
+  const dest = shellPath(unquote(m[2]));
   if (!insideAny(readable, src) || !insideProject(root, dest)) return undefined;
   return { src, dest };
 }

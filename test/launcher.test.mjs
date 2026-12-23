@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { resolve, join } from "node:path";
 import { agentDir, buildPiArgs, bundledExtensions, migrateLegacyDir, nodeIsSupported, withLegacyEnv } from "../src/launcher.mjs";
 
 test("checks the minimum Node version", () => {
@@ -15,7 +15,7 @@ test("checks the minimum Node version", () => {
 
 test("uses ~/.castaway unless CASTAWAY_HOME is set", () => {
   assert.match(agentDir({}), /\.castaway$/);
-  assert.equal(agentDir({ CASTAWAY_HOME: "/tmp/c4q" }), "/tmp/c4q");
+  assert.equal(agentDir({ CASTAWAY_HOME: "/tmp/c4q" }), resolve("/tmp/c4q"));
 });
 
 test("finds only extension folders that have an index.ts, sorted", () => {
@@ -25,7 +25,7 @@ test("finds only extension folders that have an index.ts, sorted", () => {
     writeFileSync(join(root, "extensions", "zeta", "index.ts"), "");
     writeFileSync(join(root, "extensions", "alpha", "index.ts"), "");
     writeFileSync(join(root, "extensions", "loose.ts"), "");
-    const found = bundledExtensions(root).map((f) => f.slice(root.length));
+    const found = bundledExtensions(root).map((f) => f.slice(root.length).replaceAll("\\", "/"));
     assert.deepEqual(found, ["/extensions/alpha/index.ts", "/extensions/zeta/index.ts"]);
   } finally {
     rmSync(root, { recursive: true, force: true });

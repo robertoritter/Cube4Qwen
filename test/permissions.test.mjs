@@ -240,7 +240,8 @@ import { toolPath } from "../extensions/permissions/policy.ts";
 test("~ and file:// paths are judged as the place Pi's tools open", () => {
   assert.equal(toolPath("~"), homedir());
   assert.equal(toolPath("~/.ssh/id_rsa"), join(homedir(), ".ssh", "id_rsa"));
-  assert.equal(toolPath("file:///etc/hosts"), "/etc/hosts");
+  // A file URL needs a drive on Windows; without one it is malformed there.
+  if (process.platform !== "win32") assert.equal(toolPath("file:///etc/hosts"), "/etc/hosts");
   assert.equal(toolPath("src/~/a.ts"), "src/~/a.ts");
   assert.equal(toolPath("~user/a"), "~user/a");
 
@@ -305,6 +306,29 @@ test("a PowerShell command always asks, whatever was granted", () => {
       assert.equal(need.ask, true, command);
       assert.deepEqual(need.ask && [need.kind, need.title, need.family, typeof need.warning], ["command", `Run in PowerShell: ${command}`, undefined, "string"]);
     }
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("Git Bash paths: /c/Users is C:/Users on Windows, and only there", async () => {
+  const { shellPath } = await import("../extensions/shared/paths.ts");
+  assert.equal(shellPath("/c/Users/me", "win32"), "c:/Users/me");
+  assert.equal(shellPath("/d", "win32"), "d:/");
+  assert.equal(shellPath("/etc/hosts", "win32"), "/etc/hosts");
+  assert.equal(shellPath("src/c/a.ts", "win32"), "src/c/a.ts");
+  assert.equal(shellPath("/c/Users/me", "linux"), "/c/Users/me");
+});
+
+test("on Windows a drive path outside the project asks, however it is written", { skip: process.platform !== "win32" }, () => {
+  const root = mkdtempSync(join(tmpdir(), "castaway-win-"));
+  try {
+    writeFileSync(join(root, "a.txt"), "x");
+    const drive = root.slice(0, 1).toLowerCase();
+    const bash = `/${drive}${root.slice(2).replaceAll("\\", "/")}`; // /c/Users/...
+    const asks = (/** @type {string} */ command) => needsApproval("bash", { command }, root, new Grants()).ask;
+    for (const c of ["cat C:/Windows/win.ini", "cat /c/Windows/win.ini", "cat c:\\\\Windows\\\\win.ini", `cat ${bash}/../outside.txt`]) assert.equal(asks(c), true, c);
+    for (const c of ["cat a.txt", `cat ${bash}/a.txt`, `cat ${root.replaceAll("\\", "/")}/a.txt`, `cd ${bash} && cat a.txt`]) assert.equal(asks(c), false, c);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

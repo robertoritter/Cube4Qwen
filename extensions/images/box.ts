@@ -28,8 +28,10 @@ export function imageFileType(path: string): string | undefined {
 
 const MARKER = /\[image (\d+)(?:: [^\]\n]*)?\]/g;
 
-/** A path written so that `imagesNamedIn` reads it back whole. */
-function escaped(path: string): string {
+/** A path written so that `imagesNamedIn` reads it back whole, the way the system's terminals write it. */
+export function typedPath(path: string, windows = process.platform === "win32"): string {
+  // Windows: a backslash is a separator, so a path with spaces goes in quotes.
+  if (windows) return /\s/.test(path) ? `"${path}"` : path;
   return path.replace(/[\s\\'"]/g, "\\$&");
 }
 
@@ -86,7 +88,7 @@ export class ImageBox {
       const rest = text.slice(at + marker.length);
       // The next marker brings its own space.
       const after = /^\S/.test(rest) && !/^\[image \d+/.test(rest) ? " " : "";
-      return `${before}${escaped(path)}${after}`;
+      return `${before}${typedPath(path)}${after}`;
     });
   }
 }

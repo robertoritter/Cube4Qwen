@@ -6,9 +6,32 @@ import { basename, dirname, join } from "node:path";
 import { realPath } from "../shared/paths.ts";
 
 const EXT = "(?:png|jpe?g|gif|webp)";
-const QUOTED = new RegExp(`(?<![^\\s(])(['"])((?:~|/)[^'"\\n]*?\\.${EXT})\\1`, "gi");
-const BARE = new RegExp(`(?<![^\\s(])(?:~|/)(?:\\\\.|[^\\s\\\\'"])*?\\.${EXT}(?=$|[\\s,;:!?)\\]]|\\.(?:\\s|$))`, "gi");
-const LINE = new RegExp(`^(?:~|/).*\\.${EXT}$`, "i");
+const END = `(?=$|[\\s,;:!?)\\]]|\\.(?:\\s|$))`;
+
+interface Shapes {
+  quoted: RegExp;
+  bare: RegExp;
+  line: RegExp;
+  /** A bare path as the file system names it. */
+  plain(raw: string): string;
+}
+
+/** Unix: absolute or "~" paths; a backslash escapes the next character (a space in a dragged path). */
+const UNIX: Shapes = {
+  quoted: new RegExp(`(?<![^\\s(])(['"])((?:~|/)[^'"\\n]*?\\.${EXT})\\1`, "gi"),
+  bare: new RegExp(`(?<![^\\s(])(?:~|/)(?:\\\\.|[^\\s\\\\'"])*?\\.${EXT}${END}`, "gi"),
+  line: new RegExp(`^(?:~|/).*\\.${EXT}$`, "i"),
+  plain: (raw) => raw.replace(/\\(.)/g, "$1"),
+};
+
+/** Windows: drive paths (C:\\ or C:/) and "~"; a backslash is a separator, never an escape. */
+const START = "(?:[A-Za-z]:[\\\\/]|~[\\\\/])";
+const WINDOWS: Shapes = {
+  quoted: new RegExp(`(?<![^\\s(])(['"])(${START}[^'"\\n]*?\\.${EXT})\\1`, "gi"),
+  bare: new RegExp(`(?<![^\\s(])${START}[^\\s'"]*?\\.${EXT}${END}`, "gi"),
+  line: new RegExp(`^${START}.*\\.${EXT}$`, "i"),
+  plain: (raw) => raw,
+};
 
 /** The file Pi writes in the temp folder when an image is pasted from the clipboard. */
 export const CLIPBOARD_FILE = /^pi-clipboard-[0-9a-f-]{36}\.[a-z0-9]+$/i;
@@ -25,15 +48,17 @@ export interface NamedImage {
 }
 
 function expand(path: string): string {
-  return path === "~" || path.startsWith("~/") ? join(homedir(), path.slice(1)) : path;
+  return path === "~" || /^~[\\/]/.test(path) ? join(homedir(), path.slice(1)) : path;
 }
 
 /**
- * Image paths in the text, in the order they appear. Only absolute and "~" paths count: that is
+ * Image paths in the text, in the order they appear. Only absolute and "~" paths count (on
+ * Windows, drive paths): that is
  * what a paste or a drag produces. `exists` decides between readings, since a dragged path may
  * hold spaces (a whole line), be quoted, or have its spaces escaped with a backslash.
  */
-export function imagesNamedIn(text: string, exists: (path: string) => boolean): NamedImage[] {
+export function imagesNamedIn(text: string, exists: (path: string) => boolean, windows = process.platform === "win32"): NamedImage[] {
+  const shapes = windows ? WINDOWS : UNIX;
   const found: (NamedImage & { at: number })[] = [];
   const taken = (at: number, length: number) => found.some((f) => at < f.at + f.raw.length && f.at < at + length);
   const add = (at: number, raw: string, path: string) => {
@@ -44,11 +69,11 @@ export function imagesNamedIn(text: string, exists: (path: string) => boolean): 
   let offset = 0;
   for (const line of text.split("\n")) {
     const trimmed = line.trim();
-    if (LINE.test(trimmed)) add(offset + line.indexOf(trimmed), trimmed, trimmed);
+    if (shapes.line.test(trimmed)) add(offset + line.indexOf(trimmed), trimmed, trimmed);
     offset += line.length + 1;
   }
-  for (const m of text.matchAll(QUOTED)) add(m.index, m[0], m[2] ?? "");
-  for (const m of text.matchAll(BARE)) add(m.index, m[0], m[0].replace(/\\(.)/g, "$1"));
+  for (const m of text.matchAll(shapes.quoted)) add(m.index, m[0], m[2] ?? "");
+  for (const m of text.matchAll(shapes.bare)) add(m.index, m[0], shapes.plain(m[0]));
   return found.sort((a, b) => a.at - b.at).map(({ raw, path }) => ({ raw, path }));
 }
 

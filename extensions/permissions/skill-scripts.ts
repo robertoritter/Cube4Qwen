@@ -10,7 +10,7 @@
 import { existsSync, lstatSync, readdirSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, relative, resolve, sep } from "node:path";
-import { realPath, within } from "../shared/paths.ts";
+import { shellPath, realPath, within } from "../shared/paths.ts";
 
 /** Commands that read or manage files without running them. */
 const HARMLESS: RegExp[] = [
@@ -39,10 +39,11 @@ const isHarmless = (segment: string): boolean => HARMLESS.some((re) => re.test(s
 
 /** Replaces $HOME, the one variable whose value is known here. */
 export function expandHome(command: string): string {
-  return command.replace(/\$(HOME\b|\{HOME\})/g, () => homedir());
+  // Forward slashes: in a shell command a backslash is an escape, not a separator.
+  return command.replace(/\$(HOME\b|\{HOME\})/g, () => homedir().replaceAll("\\", "/"));
 }
 
-const untilde = (path: string): string => (/^~(\/|$)/.test(path) ? join(homedir(), path.slice(1)) : path);
+const untilde = (path: string): string => (/^~(\/|$)/.test(path) ? join(homedir(), path.slice(1)) : shellPath(path));
 
 /** Every piece of the text that may be a path, including those inside quoted code. */
 function candidates(text: string): Set<string> {

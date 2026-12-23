@@ -2,7 +2,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { resolve, join } from "node:path";
+
+const WINDOWS = process.platform === "win32";
 import {
   agentDir,
   isEnvName,
@@ -23,8 +25,8 @@ test("normalizes server URLs", () => {
 });
 
 test("agent dir: launcher env first, then CASTAWAY_HOME, then ~/.castaway", () => {
-  assert.equal(agentDir({ CASTAWAY_AGENT_DIR: "/a", CASTAWAY_HOME: "/b" }), "/a");
-  assert.equal(agentDir({ CASTAWAY_HOME: "/b" }), "/b");
+  assert.equal(agentDir({ CASTAWAY_AGENT_DIR: "/a", CASTAWAY_HOME: "/b" }), resolve("/a"));
+  assert.equal(agentDir({ CASTAWAY_HOME: "/b" }), resolve("/b"));
   assert.match(agentDir({}), /\.castaway$/);
 });
 
@@ -33,7 +35,7 @@ test("saves privately and loads back; never stores the key itself", () => {
   try {
     saveConfig(dir, { server: { type: "llamacpp", baseUrl: "http://h:8080/v1", key: { from: "env", name: "LLAMACPP_API_KEY" } } });
     const file = join(dir, "castaway.json");
-    assert.equal(statSync(file).mode & 0o777, 0o600);
+    if (!WINDOWS) assert.equal(statSync(file).mode & 0o777, 0o600); // Windows has no such modes; the user profile protects the file
     assert.deepEqual(loadConfig(dir), {
       server: { type: "llamacpp", baseUrl: "http://h:8080/v1", key: { from: "env", name: "LLAMACPP_API_KEY" } },
     });
@@ -130,7 +132,7 @@ test("stored key is private and CASTAWAY_API_KEY overrides every source", () => 
   const dir = mkdtempSync(join(tmpdir(), "c4q-key-"));
   try {
     saveStoredKey(dir, "pasted-secret");
-    assert.equal(statSync(join(dir, "auth.json")).mode & 0o777, 0o600);
+    if (!WINDOWS) assert.equal(statSync(join(dir, "auth.json")).mode & 0o777, 0o600);
     assert.equal(loadStoredKey(dir), "pasted-secret");
     assert.equal(resolveKey(dir, { from: "stored" }, {}), "pasted-secret");
     assert.equal(resolveKey(dir, { from: "env", name: "MY_KEY" }, { MY_KEY: "from-env" }), "from-env");

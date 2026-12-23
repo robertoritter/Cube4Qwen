@@ -13,7 +13,10 @@ const TRAPS: [missing: string, use: string][] = [
   ["pip", "pip3"],
 ];
 
-export function onPath(command: string, path: string | undefined, exts: string[] = [""]): boolean {
+/** The endings a command may have on disk: Windows runs "node" from node.exe or node.cmd. */
+export const commandEndings = (platform: NodeJS.Platform = process.platform): string[] => (platform === "win32" ? [".exe", ".cmd", ".bat", ""] : [""]);
+
+export function onPath(command: string, path: string | undefined, exts: string[] = commandEndings()): boolean {
   for (const dir of (path ?? "").split(delimiter)) {
     if (!dir) continue;
     for (const ext of exts) {
@@ -45,10 +48,11 @@ function osName(platform: NodeJS.Platform): string {
 
 export function describeEnvironment(
   platform: NodeJS.Platform = process.platform,
-  has: (command: string) => boolean = (c) => onPath(c, process.env.PATH, platform === "win32" ? [".exe", ".cmd", ""] : [""]),
+  has: (command: string) => boolean = (c) => onPath(c, process.env.PATH, commandEndings(platform)),
 ): string {
   const found = TOOLS.filter(has);
   const lines = [`OS: ${osName(platform)}. Commands run in bash.`];
+  if (platform === "win32") lines.push("The shell is Git Bash: write paths with forward slashes (C:/Users/me or /c/Users/me), never backslashes, and use Unix commands (ls, cat, grep), not cmd or PowerShell ones.");
   if (platform === "darwin") lines.push("macOS uses BSD tools: no cat -A (use cat -e), sed -i needs '' (sed -i '' ...).");
   if (found.length > 0) lines.push(`Available: ${found.join(", ")}.`);
   const traps = TRAPS.filter(([missing, use]) => !found.includes(missing) && found.includes(use));

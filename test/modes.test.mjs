@@ -1,3 +1,4 @@
+import { fileURLToPath } from "node:url";
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -68,7 +69,7 @@ test("plan detection", () => {
 });
 
 test("bundled skills parse and come with descriptions", () => {
-  const skills = findSkills([new URL("../skills", import.meta.url).pathname]);
+  const skills = findSkills([fileURLToPath(new URL("../skills", import.meta.url))]);
   assert.deepEqual(skills.map((s) => s.name).sort(), ["debug", "review", "slides", "spec", "summarize", "translate"]);
   for (const s of skills) assert.ok(s.description.length > 20 && s.body.length > 100, s.name);
 });

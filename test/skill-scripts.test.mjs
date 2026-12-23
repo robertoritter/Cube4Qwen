@@ -30,6 +30,10 @@ beforeEach(() => {
 
 afterEach(() => rmSync(base, { recursive: true, force: true }));
 
+/** A path as it is written in a bash command: forward slashes, also on Windows (Git Bash).
+ * @param {string} path */
+const sh = (path) => path.replaceAll("\\", "/");
+
 /** Everything the user could have allowed, including a rule for this exact command.
  * @param {string} command */
 function allGrants(command) {
@@ -109,7 +113,7 @@ test("symlinks do not hide a skill, in either direction", () => {
 test("paths with spaces", () => {
   const dir = join(base, "my skills");
   mkdirSync(join(dir, "s"), { recursive: true });
-  for (const c of [`node "${dir}/s/a.mjs"`, `node ${dir.replaceAll(" ", "\\ ")}/s/a.mjs`]) {
+  for (const c of [`node "${sh(dir)}/s/a.mjs"`, `node ${sh(dir).replaceAll(" ", "\\ ")}/s/a.mjs`]) {
     const need = check(c, [dir]);
     assert.ok(need.ask && need.warning?.includes('"s"'), c);
   }
@@ -223,7 +227,7 @@ test("a copy of a skill's file is recognized by its content, however it was made
 });
 
 test("wildcards and braces in the path still point at the skill", () => {
-  const home = join(base, "home");
+  const home = sh(join(base, "home"));
   for (const c of [
     `node ${home}/.cl*/skills/x/scripts/doctor.mjs`,
     `node ${home}/.claude/skill?/x/scripts/doctor.mjs`,

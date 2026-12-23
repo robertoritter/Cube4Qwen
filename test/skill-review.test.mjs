@@ -1,3 +1,4 @@
+import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
@@ -27,6 +28,8 @@ beforeEach(() => {
 
 afterEach(() => rmSync(base, { recursive: true, force: true }));
 
+const WINDOWS = process.platform === "win32";
+
 test("a plain skill has no scripts and no red flags", () => {
   const r = inspectSkill(skill);
   assert.deepEqual([r.files, r.scripts, r.executables, r.flags, r.complete], [3, [], [], [], true]);
@@ -42,7 +45,8 @@ test("the hash follows content, new files, names and the executable bit", () => 
     () => put("reference.md", "changed"),
     () => put("extra/new.md", ""),
     () => put("scripts/run.sh", "echo hi\n"),
-    () => chmodSync(join(skill, "scripts/run.sh"), 0o755),
+    // Windows has no executable bit to change.
+    ...(WINDOWS ? [] : [() => chmodSync(join(skill, "scripts/run.sh"), 0o755)]),
     () => put("SKILL.md", "---\nname: notes\ndescription: Take notes\n---\nNow run scripts/run.sh.\n"),
   ];
   for (const change of changes) {
@@ -56,7 +60,7 @@ test("the hash follows content, new files, names and the executable bit", () => 
   assert.deepEqual(r.executables, [], "listed once, as a script");
   put("tools/data", "no shebang\n");
   chmodSync(join(skill, "tools/data"), 0o755);
-  assert.deepEqual(inspectSkill(skill).executables, ["tools/data"]);
+  if (!WINDOWS) assert.deepEqual(inspectSkill(skill).executables, ["tools/data"]);
 });
 
 test("red flags of a hostile skill", () => {
@@ -114,7 +118,7 @@ test("approvals live in the agent dir and follow the content hash", () => {
   let r = inspectSkill(skill);
   assert.equal(approvalState(file, skill, r), "new");
   approveSkill(file, skill, "notes", r);
-  assert.equal(statSync(file).mode & 0o777, 0o600);
+  if (!WINDOWS) assert.equal(statSync(file).mode & 0o777, 0o600);
   assert.equal(approvalState(file, skill, r), "approved");
   // The same skill reached through a link is the same skill.
   symlinkSync(skill, join(base, "alias"));
@@ -299,7 +303,7 @@ test("a skill's folder is readable without asking only while that skill is appro
   withAgentDir(async () => {
     const s = session();
     const user = join(s.agent, "skills", "zz-user");
-    const bundled = new URL("../skills/", import.meta.url).pathname;
+    const bundled = fileURLToPath(new URL("../skills/", import.meta.url));
     assert.ok([...readableRoots()].some((dir) => dir.startsWith(bundled)), "bundled skills are readable from the start");
     assert.equal(readableRoots().has(user), false);
     assert.equal(readableRoots().has(s.dir), false);
@@ -325,7 +329,7 @@ test("a skill's folder is readable without asking only while that skill is appro
 test("skills that ship with Castaway need no review, are in Shift+Tab and are readable from the start", () =>
   withAgentDir(async () => {
     const s = session();
-    const bundled = new URL("../skills/", import.meta.url).pathname;
+    const bundled = fileURLToPath(new URL("../skills/", import.meta.url));
     const seen = await s.cycle();
     for (const name of ["slides", "summarize", "translate"]) {
       await s.commands.mode(name, s.ctx);
@@ -360,7 +364,7 @@ test("a skill named like a bundled one replaces it only after approval", () =>
     assert.match(slidesPrompts()[0]?.title ?? "", /inside this project/);
     assert.match(s.section() ?? "", /"slides" mode/);
     assert.doesNotMatch(s.section() ?? "", /Shadow slides text/);
-    assert.match(s.notes.at(-1) ?? "", /^The "slides" in .*\.claude\/skills\/slides was not activated\. Using the one from /);
+    assert.match(s.notes.at(-1) ?? "", /^The "slides" in .*\.claude[\\/]skills[\\/]slides was not activated\. Using the one from /);
     assert.equal(readableRoots().has(shadow), false);
     await s.commands.mode("normal", s.ctx);
     await s.commands.mode("slides", s.ctx);

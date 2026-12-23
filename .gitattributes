@@ -1,0 +1,4 @@
+# The same line endings on every system: tests read these files, and a skill's
+# frontmatter or a workflow file with CRLF is not the file that was written.
+* text=auto eol=lf
+*.png binary
