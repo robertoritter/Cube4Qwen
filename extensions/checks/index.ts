@@ -11,6 +11,7 @@ import { join } from "node:path";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { projectRoot } from "../instructions/select.ts";
 import { trimOutput } from "../output-trim/trim.ts";
+import { setChecksOutcome } from "../shared/checks-state.ts";
 import { type Check, detectChecks, ranCheck } from "../project/profile.ts";
 import { allowedChecks, checksPath, saveAllowedChecks } from "./store.ts";
 
@@ -61,7 +62,10 @@ export default function checks(pi: ExtensionAPI): void {
   });
 
   pi.on("before_agent_start", (event) => {
-    if (event.messageType === "user") rounds = 0;
+    if (event.messageType === "user") {
+      rounds = 0;
+      setChecksOutcome(undefined);
+    }
     return undefined;
   });
 
@@ -132,6 +136,7 @@ export default function checks(pi: ExtensionAPI): void {
     const outcomes = await run(found.filter((check) => !passed.has(check.command)), ctx, ctx.signal);
     const failed = outcomes.filter((o) => o.status === "failed");
     const slow = outcomes.filter((o) => o.status === "timeout").map((o) => o.command);
+    setChecksOutcome(failed.length > 0 ? "failed" : slow.length > 0 ? undefined : "passed");
     const note = slow.length > 0 ? ` Not finished in ${timeout / 1000} s, skipped: ${slow.join(", ")}.` : "";
     if (failed.length === 0) {
       if (ctx.hasUI) ctx.ui.notify(`Checks passed: ${found.map((c) => c.command).join(", ")}.${note}`, slow.length > 0 ? "warning" : "info");

@@ -4,8 +4,9 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import verify from "../extensions/verify/index.ts";
-import { changeNote, claimedFiles, lineDelta, unchangedClaims } from "../extensions/verify/verify.ts";
+import { changeNote, claimedFiles, claimedOutcomes, lineDelta, unbackedOutcomes, unchangedClaims } from "../extensions/verify/verify.ts";
 import { setChangeProbe } from "../extensions/shared/changes.ts";
+import { setChecksOutcome } from "../extensions/shared/checks-state.ts";
 
 test("line counts between two versions of a file", () => {
   assert.deepEqual(lineDelta("a\nb\nc\n", "a\nB\nc\nd\n"), { added: 2, removed: 1 });
@@ -54,6 +55,7 @@ let dir = "";
 beforeEach(() => (dir = mkdtempSync(join(tmpdir(), "castaway-verify-"))));
 afterEach(() => {
   setChangeProbe(undefined);
+  setChecksOutcome(undefined);
   rmSync(dir, { recursive: true, force: true });
 });
 
@@ -147,4 +149,57 @@ test("changes made by commands count, when the project snapshot can tell", async
   await s.call("bash", { command: "true" }, () => {});
   await s.finish("I updated soma.py.");
   assert.equal(s.notes.length, 1);
+});
+
+test("outcomes a final answer states as fact", () => {
+  assert.deepEqual(claimedOutcomes("Done. All tests pass and it builds without errors."), ["tests", "build"]);
+  assert.deepEqual(claimedOutcomes("Os testes passaram. Rodei o script e funcionou sem erros."), ["tests", "run"]);
+  assert.deepEqual(claimedOutcomes("The script ran successfully."), ["run"]);
+  for (const text of [
+    "Run the tests to check that the tests pass.",
+    "I did not check whether the tests pass.",
+    "If the tests pass, we can merge.",
+    "Os testes não passaram.",
+    "The tests should pass now.",
+    "```\nall tests passed\n```",
+    "I added three tests.",
+  ]) assert.deepEqual(claimedOutcomes(text), [], text);
+});
+
+test("outcome claims are checked against the commands that ran", () => {
+  const ok = { command: "npm test", failed: false };
+  const bad = { command: "python3 -m pytest -q", failed: true };
+  assert.deepEqual(unbackedOutcomes(["tests"], [ok]), []);
+  assert.deepEqual(unbackedOutcomes(["tests"], [bad, ok]), []);
+  assert.deepEqual(unbackedOutcomes(["tests"], []), ["says the tests pass, but no test command ran in this request"]);
+  assert.deepEqual(unbackedOutcomes(["tests"], [{ command: "ls", failed: false }]), ["says the tests pass, but no test command ran in this request"]);
+  assert.deepEqual(unbackedOutcomes(["tests"], [ok, bad]), ["says the tests pass, but the last such command failed: python3 -m pytest -q"]);
+  assert.deepEqual(unbackedOutcomes(["build"], [{ command: "npx tsc --noEmit", failed: false }]), []);
+  assert.deepEqual(unbackedOutcomes(["run", "build"], []), ["says it ran without errors, but no command ran in this request", "says the build succeeds, but no build command ran in this request"]);
+  assert.deepEqual(unbackedOutcomes(["run"], [{ command: "python3 soma.py", failed: true }]), ["says it ran without errors, but the last such command failed: python3 soma.py"]);
+});
+
+test("a 'tests pass' answer with no test run, or after a failed one, is flagged in one message", async () => {
+  const s = load();
+  s.start();
+  await s.finish("Updated soma.py. All tests pass.");
+  assert.equal(s.notes.length, 1, "one notification: Pi shows only the latest");
+  assert.match(s.notes[0] ?? "", /^Not confirmed\. The model says it changed soma\.py, but that file did not change in this request; and says the tests pass, but no test command ran/);
+  assert.match(s.sent[0].message.content, /your last answer says it changed soma\.py.*; and it says the tests pass/);
+
+  s.start();
+  await s.call("bash", { command: "npm test" }, () => {}, true);
+  await s.finish("All tests pass.");
+  assert.match(s.notes[1] ?? "", /the last such command failed: npm test/);
+
+  s.start();
+  await s.call("bash", { command: "npm test" }, () => {});
+  await s.finish("All tests pass.");
+  assert.equal(s.notes.length, 2);
+
+  // Castaway ran the checks itself in this request: nothing to add.
+  s.start();
+  setChecksOutcome("passed");
+  await s.finish("All tests pass.");
+  assert.equal(s.notes.length, 2);
 });

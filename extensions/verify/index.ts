@@ -6,7 +6,8 @@ import { resolve } from "node:path";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { toolPath } from "../permissions/policy.ts";
 import { changedInRequest } from "../shared/changes.ts";
-import { changeNote, claimedFiles, unchangedClaims } from "./verify.ts";
+import { checksOutcome } from "../shared/checks-state.ts";
+import { changeNote, claimedFiles, claimedOutcomes, type RanCommand, unbackedOutcomes, unchangedClaims } from "./verify.ts";
 
 const MAX_BYTES = 2 * 1024 * 1024;
 
@@ -36,18 +37,17 @@ export default function verify(pi: ExtensionAPI): void {
   const before = new Map<string, { file: string; content: string | undefined }>();
   // What this request really changed through edit and write, and whether a command ran.
   let changed = new Set<string>();
-  let ranCommand = false;
+  const ran: RanCommand[] = [];
 
   pi.on("before_agent_start", (event) => {
     if (event.messageType !== "user") return undefined;
     changed = new Set();
-    ranCommand = false;
+    ran.length = 0;
     before.clear();
     return undefined;
   });
 
   pi.on("tool_call", (event, ctx) => {
-    if (event.toolName === "bash") ranCommand = true;
     if (event.toolName !== "edit" && event.toolName !== "write") return undefined;
     const input = event.input as Record<string, unknown>;
     if (typeof input.path !== "string") return undefined;
@@ -58,6 +58,10 @@ export default function verify(pi: ExtensionAPI): void {
   });
 
   pi.on("tool_result", (event) => {
+    if (event.toolName === "bash") {
+      const command = (event.input as { command?: unknown }).command;
+      if (typeof command === "string") ran.push({ command, failed: event.isError });
+    }
     const was = before.get(event.toolCallId);
     before.delete(event.toolCallId);
     if (!was || event.isError || (event.toolName !== "edit" && event.toolName !== "write")) return undefined;
@@ -69,23 +73,33 @@ export default function verify(pi: ExtensionAPI): void {
   });
 
   // When the request ends, compare what the answer says was changed with what changed.
+  // When the request ends, compare what the answer claims with what happened.
   pi.on("agent_end", async (event, ctx) => {
-    const claims = claimedFiles(lastAssistantText(event.messages));
-    if (claims.length === 0) return;
-    let missing = unchangedClaims(claims, [...changed]);
-    if (missing.length === 0) return;
-    // Commands change files too; the project snapshot knows, when there is one.
-    const snapshot = await changedInRequest();
-    if (snapshot) missing = unchangedClaims(missing, snapshot);
-    else if (ranCommand) return; // cannot tell what the commands changed
-    if (missing.length === 0) return;
+    const text = lastAssistantText(event.messages);
+    const problems: string[] = [];
 
-    const list = missing.join(", ");
-    if (ctx.hasUI) ctx.ui.notify(`The model says it changed ${list}, but ${missing.length === 1 ? "that file" : "those files"} did not change in this request.`, "warning");
+    const files = claimedFiles(text);
+    let missing = unchangedClaims(files, [...changed]);
+    if (missing.length > 0) {
+      // Commands change files too; the project snapshot knows, when there is one.
+      const snapshot = await changedInRequest();
+      if (snapshot) missing = unchangedClaims(missing, snapshot);
+      else if (ran.length > 0) missing = []; // cannot tell what the commands changed
+    }
+    if (missing.length > 0) {
+      problems.push(`says it changed ${missing.join(", ")}, but ${missing.length === 1 ? "that file" : "those files"} did not change in this request`);
+    }
+
+    // Castaway's own checks, when they ran, already settled what the tests and the build say.
+    const outcomes = claimedOutcomes(text).filter((kind) => kind === "run" || checksOutcome() === undefined);
+    problems.push(...unbackedOutcomes(outcomes, ran));
+    if (problems.length === 0) return;
+
+    if (ctx.hasUI) ctx.ui.notify(`Not confirmed. The model ${problems.join("; and ")}.`, "warning");
     pi.sendMessage(
       {
         customType: "castaway-verify",
-        content: `Note from the harness: your last answer said these files were changed, but they did not change during that request: ${list}. If you meant to change them, the change was not applied; check the files before going on.`,
+        content: `Note from the harness: your last answer ${problems.join("; and it ")}. Do not state as done what was not done or not checked; do it or check it before going on.`,
         display: false,
       },
       { deliverAs: "nextTurn" },

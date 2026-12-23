@@ -71,3 +71,60 @@ export function unchangedClaims(claims: string[], changed: string[]): string[] {
     return !done.some((path) => path === c || path.endsWith(`/${c}`));
   });
 }
+
+export type Outcome = "tests" | "build" | "run";
+
+const OUTCOME_CLAIMS: Record<Outcome, RegExp> = {
+  tests:
+    /\b(all |the |unit )?tests? (now |all |still )?(pass(ed|es|ing)?|succeed(ed)?|are (all )?(passing|green))\b|\b(todos )?os testes (agora )?(passaram|passam|estão passando|passando)\b|\btestes? (passaram|passando|ok)\b/i,
+  build:
+    /\b(builds?|compiles?|compiled|built) (successfully|cleanly|without errors|with no errors|fine)\b|\bbuild (passed|succeeded|is green)\b|\bcompil(a|ou|ando) (sem erros?|com sucesso)\b/i,
+  run: /\b(runs|ran|executes|executed) (successfully|without errors|with no errors|correctly|fine)\b|\b(rodou|rodei|executou|executei)[^.]{0,40}(sem erros?|com sucesso|corretamente)\b/i,
+};
+
+/** Narrower than NOT_A_CLAIM: "without errors" and "no errors" are part of these claims. */
+const NOT_AN_OUTCOME =
+  /\b(not|never|would|should|could|will|going to|need|needs|if|whether|make sure|to (check|see|verify|confirm)|não|nao|nunca|vou|irei|preciso|precisa|se|caso|para (ver|verificar|conferir))\b|n't|\?/i;
+
+/** Commands that can back each claim. */
+const BACKS: Record<Outcome, RegExp> = {
+  tests: /\b(tests?|pytest|unittest|jest|vitest|mocha|rspec|check)\b/,
+  build: /\b(build|tsc|typecheck|type-check|compile|make|cargo|javac|gcc|cc|clang|go\s+(build|vet)|webpack|vite)\b/,
+  run: /./,
+};
+
+/** Outcomes the text states as fact ("all tests pass", "it builds without errors"). */
+export function claimedOutcomes(text: string): Outcome[] {
+  const prose = text.replace(/```[\s\S]*?(```|$)/g, "\n");
+  const found: Outcome[] = [];
+  for (const sentence of prose.split(/\n|(?<=[.!?])\s+/)) {
+    if (NOT_AN_OUTCOME.test(sentence)) continue;
+    for (const kind of ["tests", "build", "run"] as const) {
+      if (OUTCOME_CLAIMS[kind].test(sentence) && !found.includes(kind)) found.push(kind);
+    }
+  }
+  return found;
+}
+
+export interface RanCommand {
+  command: string;
+  failed: boolean;
+}
+
+const SAID: Record<Outcome, string> = { tests: "the tests pass", build: "the build succeeds", run: "it ran without errors" };
+
+/** What is wrong with each claim, given the commands that ran in the request, in order. */
+export function unbackedOutcomes(claims: Outcome[], ran: RanCommand[]): string[] {
+  const problems: string[] = [];
+  for (const kind of claims) {
+    const backing = ran.filter((r) => BACKS[kind].test(r.command));
+    const last = backing.at(-1);
+    if (!last) {
+      const what = kind === "run" ? "no command ran" : `no ${kind === "tests" ? "test" : "build"} command ran`;
+      problems.push(`says ${SAID[kind]}, but ${what} in this request`);
+    } else if (last.failed) {
+      problems.push(`says ${SAID[kind]}, but the last such command failed: ${last.command.length > 80 ? `${last.command.slice(0, 77)}…` : last.command}`);
+    }
+  }
+  return problems;
+}
