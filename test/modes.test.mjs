@@ -27,6 +27,10 @@ test("skills: project first, no description means skipped, duplicates keep the f
     mk("user", "slides", "---\ndescription: slides\n---\nS");
     const skills = findSkills([join(base, "project"), join(base, "missing"), join(base, "user")]);
     assert.deepEqual(skills.map((s) => [s.name, s.description]), [["review", "project review"], ["slides", "slides"]]);
+    // The skill it hides is kept, to be used while the first one is not trusted.
+    assert.equal(skills[0]?.next?.description, "user review");
+    assert.equal(skills[0]?.next?.next, undefined);
+    assert.equal(skills[1]?.next, undefined);
   } finally {
     rmSync(base, { recursive: true, force: true });
   }

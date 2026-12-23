@@ -43,7 +43,7 @@ export default function modes(pi: ExtensionAPI): void {
   let baseModel: { provider: string; id: string } | undefined;
 
   const USE = "Use this skill";
-  // Skills refused in this session: Shift+Tab passes over them, /mode <name> asks again.
+  // Skill folders refused in this session: Shift+Tab passes over them, /mode <name> asks again.
   const declined = new Set<string>();
 
   /**
@@ -64,12 +64,11 @@ export default function modes(pi: ExtensionAPI): void {
       const answer = await ctx.ui.select(reviewText(skill, report, state, root), [USE, "Do not use it"]);
       if (answer !== USE) {
         readableRoots().delete(skill.dir);
-        declined.add(skill.name);
-        ctx.ui.notify(`"${skill.name}" was not activated.`, "info");
+        declined.add(skill.dir);
         return false;
       }
       approveSkill(file, skill.dir, skill.name, report);
-      declined.delete(skill.name);
+      declined.delete(skill.dir);
     }
     // Use the text that was just checked, not the one read when the session started.
     if (report.skillMd !== undefined) skill.body = parseSkill(report.skillMd).body;
@@ -87,9 +86,41 @@ export default function modes(pi: ExtensionAPI): void {
     return approvalState(approvalsPath(agentDir()), skill.dir, inspectSkill(skill.dir)) !== "approved";
   }
 
+  /**
+   * The skill to use for a name. A skill replaces one of the same name from a less specific
+   * folder (in the end, one that ships with Castaway) only once the user has approved it;
+   * until then the hidden one keeps working.
+   */
+  async function pick(first: Skill, ctx: ExtensionContext, cycling: boolean): Promise<Skill | undefined> {
+    // One message for the whole outcome: Pi shows only the latest notification.
+    let refused: Skill | undefined;
+    for (let skill: Skill | undefined = first; skill; skill = skill.next) {
+      // Shift+Tab never asks twice, nor about a project's skills; /mode <name> asks again
+      // unless there is another skill of that name to fall back on.
+      const pass = cycling ? declined.has(skill.dir) || hidden(skill, ctx) : declined.has(skill.dir) && skill.next !== undefined;
+      if (pass) continue;
+      if (!(await reviewed(skill, ctx))) {
+        if (ctx.hasUI) refused = skill; // with a UI, only a refusal ends a review
+        continue;
+      }
+      if (ctx.hasUI && refused) {
+        ctx.ui.notify(`The "${skill.name}" in ${refused.dir} was not activated. Using the one from ${skill.dir}.`, "info");
+      } else if (ctx.hasUI && skill !== first) {
+        ctx.ui.notify(`Using the "${skill.name}" from ${skill.dir}.`, "info");
+      }
+      return skill;
+    }
+    if (refused) ctx.ui.notify(`"${refused.name}" was not activated.`, "info");
+    return undefined;
+  }
+
   /** False when the mode is a skill the user did not approve; the mode then stays as it was. */
-  async function switchTo(mode: Mode, ctx: ExtensionContext): Promise<boolean> {
-    if (mode.kind === "skill" && !(await reviewed(mode.skill, ctx))) return false;
+  async function switchTo(mode: Mode, ctx: ExtensionContext, cycling = false): Promise<boolean> {
+    if (mode.kind === "skill") {
+      const skill = await pick(mode.skill, ctx, cycling);
+      if (!skill) return false;
+      mode = { kind: "skill", skill };
+    }
     current = mode;
     show(ctx);
     const wanted = loadServers(agentDir())?.modeModels[modeName(mode)];
@@ -124,10 +155,12 @@ export default function modes(pi: ExtensionAPI): void {
     // The model may read a skill's own files (templates, references) without asking,
     // but only for skills that ship with Castaway or that the user has approved.
     const approvals = approvalsPath(agentDir);
-    for (const skill of skills) {
-      const trusted = isBundled(skill.dir, BUNDLED_SKILLS) || approvalState(approvals, skill.dir, inspectSkill(skill.dir)) === "approved";
-      if (trusted) readableRoots().add(skill.dir);
-      else readableRoots().delete(skill.dir);
+    for (const first of skills) {
+      for (let skill: Skill | undefined = first; skill; skill = skill.next) {
+        const trusted = isBundled(skill.dir, BUNDLED_SKILLS) || approvalState(approvals, skill.dir, inspectSkill(skill.dir)) === "approved";
+        if (trusted) readableRoots().add(skill.dir);
+        else readableRoots().delete(skill.dir);
+      }
     }
     show(ctx);
     const waiting = skills.filter((skill) => hidden(skill, ctx)).map((skill) => skill.name);
@@ -215,8 +248,7 @@ export default function modes(pi: ExtensionAPI): void {
       // A skill that is refused, now or earlier in the session, is passed over.
       let next = nextMode(list, current);
       for (let i = 0; i < list.length; i++) {
-        const skip = next.kind === "skill" && (declined.has(next.skill.name) || hidden(next.skill, ctx));
-        if (!skip && (await switchTo(next, ctx))) break;
+        if (await switchTo(next, ctx, true)) break;
         next = nextMode(list, next);
       }
       if (current.kind === "normal") ctx.ui.notify("normal mode", "info");

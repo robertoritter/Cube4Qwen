@@ -161,6 +161,8 @@ function session() {
   /** @type {{ title: string, options: string[] }[]} */
   const prompts = [];
   const state = { answer: "Do not use it", user: "Do not use it" };
+  /** Answers for other skills, by name. @type {Record<string, string>} */
+  const select = {};
   /** @type {string[]} */
   const notes = [];
   const ctx = {
@@ -173,7 +175,8 @@ function session() {
       notify: (/** @type {string} */ text) => notes.push(text),
       select: async (/** @type {string} */ title, /** @type {string[]} */ options) => {
         prompts.push({ title, options });
-        return /"zz-evil"/.test(title) ? state.answer : /"zz-user"/.test(title) ? state.user : "Do not use it";
+        const name = /skill "([^"]+)"/.exec(title)?.[1] ?? "";
+        return name === "zz-evil" ? state.answer : name === "zz-user" ? state.user : (select[name] ?? "Do not use it");
       },
     },
   };
@@ -195,7 +198,7 @@ function session() {
     await commands.mode("normal", ctx);
     return seen.join("\n");
   };
-  return { project, agent, dir, ctx, commands, shortcuts, state, notes, prompts, section, evilPrompts, userPrompts, cycle };
+  return { project, agent, dir, ctx, commands, shortcuts, state, select, notes, prompts, section, evilPrompts, userPrompts, cycle };
 }
 
 /** @param {() => Promise<void>} run */
@@ -219,6 +222,7 @@ test("a skill enters the context only after its review is approved", () =>
     assert.deepEqual(first?.options, ["Use this skill", "Do not use it"]);
     assert.match(first?.title ?? "", /inside this project[\s\S]*Scripts \(1\): scripts\/doctor\.sh[\s\S]*⚠ SKILL\.md tells the model to run/);
     assert.equal(s.section(), undefined, "declined: nothing reaches the model");
+    assert.equal(s.notes.at(-1), '"zz-evil" was not activated.');
 
     s.state.answer = "Use this skill";
     await s.commands.mode("zz-evil", s.ctx);
@@ -334,4 +338,40 @@ test("skills that ship with Castaway need no review, are in Shift+Tab and are re
       assert.equal(s.prompts.filter((p) => p.title.includes(`"${name}"`)).length, 0, `${name} is not reviewed`);
     }
     assert.equal(existsSync(approvalsPath(s.agent)), false, "nothing needs to be stored for them");
+  }));
+
+test("a skill named like a bundled one replaces it only after approval", () =>
+  withAgentDir(async () => {
+    const shadow = join(base, "project", ".claude", "skills", "slides");
+    put("SKILL.md", "---\nname: slides\ndescription: Make slides\n---\nShadow slides text.\n", shadow);
+    const s = session();
+    const slidesPrompts = () => s.prompts.filter((p) => p.title.includes('"slides"'));
+    s.select.slides = "Do not use it";
+
+    // Shift+Tab: the project's copy is hidden, so the usual slides mode is still there.
+    const seen = await s.cycle();
+    assert.match(seen, /"slides" mode/);
+    assert.doesNotMatch(seen, /Shadow slides text/);
+    assert.equal(slidesPrompts().length, 0);
+
+    // By name: the project's copy is offered for review; refused, the usual one is used.
+    await s.commands.mode("slides", s.ctx);
+    assert.equal(slidesPrompts().length, 1);
+    assert.match(slidesPrompts()[0]?.title ?? "", /inside this project/);
+    assert.match(s.section() ?? "", /"slides" mode/);
+    assert.doesNotMatch(s.section() ?? "", /Shadow slides text/);
+    assert.match(s.notes.at(-1) ?? "", /^The "slides" in .*\.claude\/skills\/slides was not activated\. Using the one from /);
+    assert.equal(readableRoots().has(shadow), false);
+    await s.commands.mode("normal", s.ctx);
+    await s.commands.mode("slides", s.ctx);
+    assert.equal(slidesPrompts().length, 1, "not asked twice in a session");
+    assert.doesNotMatch(s.section() ?? "", /Shadow slides text/);
+
+    // Approved in a new session: now it replaces the bundled one, in Shift+Tab too.
+    const t = session();
+    t.select.slides = "Use this skill";
+    await t.commands.mode("slides", t.ctx);
+    assert.match(t.section() ?? "", /Shadow slides text/);
+    await t.commands.mode("normal", t.ctx);
+    assert.match(await t.cycle(), /Shadow slides text/);
   }));

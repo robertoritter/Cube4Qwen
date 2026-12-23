@@ -10,6 +10,8 @@ export interface Skill {
   dir: string;
   /** Instructions after the frontmatter. */
   body: string;
+  /** The skill of the same name this one hides, from a less specific folder. */
+  next?: Skill;
 }
 
 /** Skill folders that come with a project, which may be someone else's repository. */
@@ -73,8 +75,15 @@ export function findSkills(dirs: string[]): Skill[] {
         if (!statSync(skillDir).isDirectory() || !existsSync(file)) continue;
         const parsed = parseSkill(readFileSync(file, "utf8"));
         const name = parsed.name ?? entry;
-        if (!parsed.description || found.has(name)) continue;
-        found.set(name, { name, description: parsed.description, dir: skillDir, body: parsed.body });
+        if (!parsed.description) continue;
+        const skill: Skill = { name, description: parsed.description, dir: skillDir, body: parsed.body };
+        let last = found.get(name);
+        if (!last) {
+          found.set(name, skill);
+          continue;
+        }
+        while (last.next) last = last.next;
+        last.next = skill;
       } catch {
         // unreadable skill: skip it
       }
