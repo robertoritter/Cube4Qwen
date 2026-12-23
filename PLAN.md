@@ -27,7 +27,7 @@ Each phase ends with tests and type-check passing.
 - [x] Instruction files: only the personal file (home) and the project file (git root) are sent; folders in between are dropped (`CASTAWAY_ALL_CONTEXT=1` keeps them). A hand-written `~/.castaway/AGENTS.md` replaces the personal file.
 - [x] Big instruction files are condensed once by the local model, shown in an editor for approval, cached by content hash, and redone when the file changes. `/instructions` shows what is in use; `/instructions redo` condenses again.
 - [x] Verify condensing on a real server and measure the new overhead (2.1K → 1.7K tokens).
-- [ ] Condensing prompt: point out contradictory rules instead of copying both.
+- [x] Condensing prompt: point out contradictory rules instead of copying both. The model keeps the more specific rule and reports each pair; the review screen lists them and they stay out of the condensed text. Verified with Qwen on a file with two contradictory pairs.
 - [x] Also accept lowercase names (`agents.md`, `claude.md`) on case-sensitive file systems (Linux); files Pi missed are added.
 - [x] Shorter tool descriptions (2,956 → 1,603 characters); `CASTAWAY_FULL_TOOLS=1` restores Pi's.
 - [x] Check the shorter tool descriptions against a real editing task.

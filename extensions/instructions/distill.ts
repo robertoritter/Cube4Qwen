@@ -9,7 +9,8 @@ export const DISTILL_SYSTEM = [
   "Keep the user's name, language and writing-style preferences.",
   "Remove examples, explanations, repetition, and anything not about how the agent should behave,",
   "such as notes on how to install or test the file, or text pasted by mistake.",
-  "If two rules contradict each other, keep the more specific one.",
+  "If two rules contradict each other, do not copy both: keep the more specific one and, after the list,",
+  'add one line per pair that starts with "CONFLICT:" (always this English word) and quotes the two rules briefly.',
   "Write in the same language as the source. Do not add rules that are not in the source.",
 ].join(" ");
 
@@ -68,6 +69,32 @@ export async function distill(target: DistillTarget, source: string, timeoutMs =
   const summary = typeof text === "string" ? stripFence(text.trim()) : "";
   if (summary === "") throw new DistillError("The model returned an empty summary.");
   return summary;
+}
+
+/**
+ * Separates the "CONFLICT:" lines the model adds for contradictory rules from the condensed
+ * text. They are for the user to see, not for the agent to read.
+ */
+export function splitConflicts(text: string): { summary: string; conflicts: string[] } {
+  const kept: string[] = [];
+  const conflicts: string[] = [];
+  for (const line of text.split("\n")) {
+    const m = /^\s*(?:[-*]\s*)?\**conflict\**\s*:\**\s*(.+)$/i.exec(line);
+    if (m?.[1]) conflicts.push(m[1].trim());
+    else kept.push(line);
+  }
+  const summary = kept.join("\n").trim();
+  // Nothing but markers: show the answer as it came rather than an empty text.
+  return summary === "" ? { summary: text.trim(), conflicts: [] } : { summary, conflicts };
+}
+
+/** The question shown above the condensed text when the user reviews it. */
+export function reviewTitle(file: string, before: number, after: number, conflicts: string[]): string {
+  const head = `Condensed ${file}: ${before} → ${after} tokens.`;
+  const tail = "Save to use it; cancel to keep the original.";
+  if (conflicts.length === 0) return `${head} ${tail}`;
+  const count = conflicts.length === 1 ? "1 rule in this file contradicts another" : `${conflicts.length} rules in this file contradict each other`;
+  return [head, `${count}; one of each pair was kept. Check them here and fix the file:`, ...conflicts.map((c) => `⚠ ${c}`), tail].join("\n");
 }
 
 /** Removes a ```markdown fence the model may wrap the answer in. */

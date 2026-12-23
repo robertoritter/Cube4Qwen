@@ -139,3 +139,37 @@ test("lowercase instruction files are found and added when Pi missed them", () =
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+import { DISTILL_SYSTEM, reviewTitle, splitConflicts } from "../extensions/instructions/distill.ts";
+
+test("contradictory rules are reported apart from the condensed text", () => {
+  assert.match(DISTILL_SYSTEM, /contradict[\s\S]*CONFLICT:/);
+  const out = splitConflicts(
+    [
+      "- Always answer in Portuguese.",
+      "- Never use em dashes.",
+      "",
+      'CONFLICT: "Always answer in Portuguese" / "Reply in English"',
+      '- **Conflict:** "Use tabs" vs "Use two spaces"',
+      "conflict : short",
+    ].join("\n"),
+  );
+  assert.equal(out.summary, "- Always answer in Portuguese.\n- Never use em dashes.");
+  assert.deepEqual(out.conflicts, ['"Always answer in Portuguese" / "Reply in English"', '"Use tabs" vs "Use two spaces"', "short"]);
+
+  // No marker: nothing changes. A rule that merely mentions conflicts stays.
+  const plain = "- Resolve merge conflicts: ask first.\n- Be brief.";
+  assert.deepEqual(splitConflicts(plain), { summary: plain, conflicts: [] });
+  // Only markers: the text is kept as it came, so the user still sees something to edit.
+  assert.deepEqual(splitConflicts("CONFLICT: a / b"), { summary: "CONFLICT: a / b", conflicts: [] });
+});
+
+test("the review question lists the contradictions found", () => {
+  const none = reviewTitle("~/AGENTS.md", 900, 200, []);
+  assert.equal(none, "Condensed ~/AGENTS.md: 900 → 200 tokens. Save to use it; cancel to keep the original.");
+  const some = reviewTitle("~/AGENTS.md", 900, 200, ['"Use tabs" / "Use two spaces"', "a / b"]);
+  assert.match(some, /^Condensed ~\/AGENTS\.md: 900 → 200 tokens\./);
+  assert.match(some, /2 rules in this file contradict each other[\s\S]*⚠ "Use tabs" \/ "Use two spaces"\n⚠ a \/ b/);
+  assert.match(some, /Save to use it; cancel to keep the original\.$/);
+  assert.match(reviewTitle("f", 1, 1, ["a / b"]), /1 rule in this file contradicts another/);
+});

@@ -7,7 +7,7 @@ import { join } from "node:path";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { agentDir, resolveKey } from "../server/config.ts";
 import { loadServers } from "../server/servers.ts";
-import { distill, DistillError } from "./distill.ts";
+import { distill, DistillError, reviewTitle, splitConflicts } from "./distill.ts";
 import type { Decisions, Sources } from "./select.ts";
 import { estimateTokens, findSources, hashText, pendingSources, readInstruction, selectContextFiles } from "./select.ts";
 
@@ -45,9 +45,9 @@ async function condense(ctx: ExtensionContext, dir: string, file: string, decisi
   const before = estimateTokens(original);
   ctx.ui.notify(`Condensing ${shortPath(file)} (${before} tokens) for the local model...`, "info");
 
-  let summary: string;
+  let answer: string;
   try {
-    summary = await distill(
+    answer = await distill(
       {
         baseUrl: config.server.baseUrl,
         model,
@@ -62,10 +62,9 @@ async function condense(ctx: ExtensionContext, dir: string, file: string, decisi
     return;
   }
 
-  const edited = await ctx.ui.editor(
-    `Condensed ${shortPath(file)}: ${before} → ${estimateTokens(summary)} tokens. Save to use it; cancel to keep the original.`,
-    summary,
-  );
+  // Contradictions the model found are shown to the user and kept out of the condensed text.
+  const { summary, conflicts } = splitConflicts(answer);
+  const edited = await ctx.ui.editor(reviewTitle(shortPath(file), before, estimateTokens(summary), conflicts), summary);
   const hash = hashText(original);
   decisions[file] =
     edited !== undefined && edited.trim() !== ""
