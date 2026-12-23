@@ -292,3 +292,20 @@ test("copying a skill's file never reaches outside the project through ~ or a va
     rmSync(base, { recursive: true, force: true });
   }
 });
+
+test("a PowerShell command always asks, whatever was granted", () => {
+  const root = mkdtempSync(join(tmpdir(), "castaway-ps-"));
+  try {
+    const g = new Grants();
+    g.all = true;
+    g.edits = true;
+    g.families.add("Get-ChildItem");
+    for (const command of ["Get-ChildItem", "ls", "Remove-Item -Recurse C:\\Users"]) {
+      const need = needsApproval("powershell", { command }, root, g);
+      assert.equal(need.ask, true, command);
+      assert.deepEqual(need.ask && [need.kind, need.title, need.family, typeof need.warning], ["command", `Run in PowerShell: ${command}`, undefined, "string"]);
+    }
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});

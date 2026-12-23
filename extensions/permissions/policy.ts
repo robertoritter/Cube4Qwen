@@ -287,6 +287,13 @@ export function needsApproval(
     return { ask: true, kind: "edit", title: what };
   }
 
+  // Pi's PowerShell tool is off unless the user turns it on. These rules read shell commands
+  // as bash, so a PowerShell command is never judged safe: it always asks, with no rule to keep.
+  if (toolName === "powershell") {
+    const raw = typeof input.command === "string" ? input.command.trim() : "";
+    return { ask: true, kind: "command", title: `Run in PowerShell: ${raw}`, warning: "PowerShell commands are not checked by the permission rules." };
+  }
+
   if (toolName === "bash") {
     const raw = typeof input.command === "string" ? input.command.trim() : "";
     const command = stripCdIntoProject(raw, root);
