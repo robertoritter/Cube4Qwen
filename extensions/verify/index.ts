@@ -7,6 +7,7 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { toolPath } from "../permissions/policy.ts";
 import { changedInRequest } from "../shared/changes.ts";
 import { checksOutcome } from "../shared/checks-state.ts";
+import { currentMode } from "../shared/mode.ts";
 import { changeNote, claimedFiles, claimedOutcomes, type RanCommand, unbackedOutcomes, unchangedClaims } from "./verify.ts";
 
 const MAX_BYTES = 2 * 1024 * 1024;
@@ -75,6 +76,8 @@ export default function verify(pi: ExtensionAPI): void {
   // When the request ends, compare what the answer says was changed with what changed.
   // When the request ends, compare what the answer claims with what happened.
   pi.on("agent_end", async (event, ctx) => {
+    // A plan says what will be done and checked, not what was.
+    if (currentMode() === "plan") return;
     const text = lastAssistantText(event.messages);
     const problems: string[] = [];
 

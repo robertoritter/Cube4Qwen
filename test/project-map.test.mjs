@@ -37,9 +37,10 @@ test("dependency folders, hidden entries and binary or lock files are not listed
 test("the map lists files with their symbols; test files by name only", () => {
   put("soma.py", "def soma(a, b):\n    return a + b\n\ndef divide(a, b):\n    return a / b\n");
   put("test_soma.py", "def test_soma():\n    pass\n");
+  put("test-parser.js", "function ok() {}\n");
   put("rotas/csv_export.py", "class Exportador:\n    pass\n");
   put("README.md", "# x\n");
-  assert.equal(projectMap(dir), "README.md\nrotas/csv_export.py: Exportador\nsoma.py: soma, divide\ntest_soma.py");
+  assert.equal(projectMap(dir), "README.md\nrotas/csv_export.py: Exportador\nsoma.py: soma, divide\ntest-parser.js\ntest_soma.py");
   assert.equal(projectMap(mkdtempSync(join(tmpdir(), "castaway-empty-"))), undefined);
 });
 

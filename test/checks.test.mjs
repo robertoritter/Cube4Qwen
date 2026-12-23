@@ -185,6 +185,13 @@ test("a check the model already ran after its last edit is not run again", async
   s.tool("bash", { command: "npm test" });
   await s.finish();
   assert.deepEqual(s.ran, ["npm run typecheck"]);
+
+  // It ran every check itself: nothing to run, and no question either.
+  const quiet = load();
+  quiet.tool("edit");
+  quiet.tool("bash", { command: "npm run typecheck && npm test" });
+  await quiet.finish();
+  assert.deepEqual([quiet.ran, quiet.asked, quiet.notes], [[], [], []]);
   // An edit after it, or a failed run, does not count.
   s.tool("bash", { command: "npm test" });
   s.tool("edit");

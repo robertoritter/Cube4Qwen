@@ -27,7 +27,7 @@ const SYMBOLS: Record<string, RegExp> = {
 const JS = /^(?:export (?:default )?)?(?:async )?(?:function\*?|class|interface|type|enum) (\w+)|^export (?:const|let) (\w+)/gm;
 for (const ext of [".js", ".mjs", ".cjs", ".jsx", ".ts", ".tsx", ".mts"]) SYMBOLS[ext] = JS;
 
-const isTest = (path: string): boolean => /(^|\/)(tests?|__tests__|spec)\/|(^|\/)test_[^/]*$|[._-](test|spec)\.[a-z]+$/i.test(path);
+const isTest = (path: string): boolean => /(^|\/)(tests?|__tests__|spec)\/|(^|\/)test[_-][^/]*$|[._-](test|spec)\.[a-z]+$/i.test(path);
 
 function head(file: string): string {
   let fd: number | undefined;

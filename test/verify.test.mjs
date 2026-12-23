@@ -7,6 +7,7 @@ import verify from "../extensions/verify/index.ts";
 import { changeNote, claimedFiles, claimedOutcomes, lineDelta, unbackedOutcomes, unchangedClaims } from "../extensions/verify/verify.ts";
 import { setChangeProbe } from "../extensions/shared/changes.ts";
 import { setChecksOutcome } from "../extensions/shared/checks-state.ts";
+import { setCurrentMode } from "../extensions/shared/mode.ts";
 
 test("line counts between two versions of a file", () => {
   assert.deepEqual(lineDelta("a\nb\nc\n", "a\nB\nc\nd\n"), { added: 2, removed: 1 });
@@ -56,6 +57,7 @@ beforeEach(() => (dir = mkdtempSync(join(tmpdir(), "castaway-verify-"))));
 afterEach(() => {
   setChangeProbe(undefined);
   setChecksOutcome(undefined);
+  setCurrentMode("normal");
   rmSync(dir, { recursive: true, force: true });
 });
 
@@ -161,6 +163,8 @@ test("outcomes a final answer states as fact", () => {
     "If the tests pass, we can merge.",
     "Os testes não passaram.",
     "The tests should pass now.",
+    "4. Verificar: python3 -m unittest discover -q deve passar com todos os testes OK.",
+    "All tests must pass before merging.",
     "```\nall tests passed\n```",
     "I added three tests.",
   ]) assert.deepEqual(claimedOutcomes(text), [], text);
@@ -202,4 +206,12 @@ test("a 'tests pass' answer with no test run, or after a failed one, is flagged 
   setChecksOutcome("passed");
   await s.finish("All tests pass.");
   assert.equal(s.notes.length, 2);
+});
+
+test("a plan is not a claim: nothing is flagged in plan mode", async () => {
+  const s = load();
+  setCurrentMode("plan");
+  s.start();
+  await s.finish("Plan:\n1. Updated soma.py.\n2. All tests pass.");
+  assert.deepEqual([s.notes, s.sent], [[], []]);
 });

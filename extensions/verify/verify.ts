@@ -84,7 +84,7 @@ const OUTCOME_CLAIMS: Record<Outcome, RegExp> = {
 
 /** Narrower than NOT_A_CLAIM: "without errors" and "no errors" are part of these claims. */
 const NOT_AN_OUTCOME =
-  /\b(not|never|would|should|could|will|going to|need|needs|if|whether|make sure|to (check|see|verify|confirm)|não|nao|nunca|vou|irei|preciso|precisa|se|caso|para (ver|verificar|conferir))\b|n't|\?/i;
+  /\b(not|never|would|should|could|must|will|going to|need|needs|expect(ed)?|if|whether|make sure|to (check|see|verify|confirm)|não|nao|nunca|vou|irei|preciso|precisa|deve|devem|deveria|deveriam|se|caso|para (ver|verificar|conferir))\b|n't|\?/i;
 
 /** Commands that can back each claim. */
 const BACKS: Record<Outcome, RegExp> = {

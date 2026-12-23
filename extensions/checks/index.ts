@@ -130,10 +130,17 @@ export default function checks(pi: ExtensionAPI): void {
     if (reason === "aborted" || reason === "error") return;
     const found = detectChecks(root);
     if (found.length === 0) return;
+    // What the model already ran itself, successfully, after its last edit needs no second run.
+    const pending = found.filter((check) => !passed.has(check.command));
+    if (pending.length === 0) {
+      dirty = false;
+      setChecksOutcome("passed");
+      return;
+    }
     if (!(await permitted(found, ctx))) return;
 
     dirty = false;
-    const outcomes = await run(found.filter((check) => !passed.has(check.command)), ctx, ctx.signal);
+    const outcomes = await run(pending, ctx, ctx.signal);
     const failed = outcomes.filter((o) => o.status === "failed");
     const slow = outcomes.filter((o) => o.status === "timeout").map((o) => o.command);
     setChecksOutcome(failed.length > 0 ? "failed" : slow.length > 0 ? undefined : "passed");
