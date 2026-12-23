@@ -90,6 +90,12 @@ test("provider: key from env var, restricted levels and no effort for 'none'", (
   const only = noKey.models?.[0];
   assert.equal(only?.contextWindow, 32768);
   assert.equal(only?.compat?.supportsReasoningEffort, false);
+
+  // Prompt updates go mid-conversation only when the template was seen to keep them in place.
+  assert.equal(a?.compat?.supportsMidConvoSystemMessages, false);
+  /** @type {any} */
+  const kept = buildProvider(config, { models: ["a"], contextWindow: 1, reasoning: { kind: "none" }, midSystem: true }, true).models?.[0];
+  assert.equal(kept?.compat?.supportsMidConvoSystemMessages, true);
 });
 
 test("output budget scales with context, within limits", () => {

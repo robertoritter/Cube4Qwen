@@ -67,6 +67,40 @@ export async function fetchContextSize(baseUrl: string, apiKey?: string): Promis
   }
 }
 
+/**
+ * Whether the model's chat template keeps a system message that comes in the middle of the
+ * conversation where it is. Asked from llama.cpp's /apply-template, which renders the
+ * prompt without generating anything. False when the server cannot tell.
+ *
+ * It matters for the prompt cache: when a prompt section changes (a mode, a plan step),
+ * Pi either adds a small system message at the end, or, for models that cannot take one,
+ * rewrites the first message, and the server then processes the whole conversation again.
+ */
+export async function probeMidSystem(baseUrl: string, apiKey?: string): Promise<boolean> {
+  try {
+    const res = await request(`${serverRoot(baseUrl)}/apply-template`, {
+      method: "POST",
+      headers: headers(apiKey),
+      body: JSON.stringify({
+        messages: [
+          { role: "system", content: "CASTAWAY-HEAD" },
+          { role: "user", content: "CASTAWAY-U1" },
+          { role: "assistant", content: "CASTAWAY-A1" },
+          { role: "system", content: "CASTAWAY-MID" },
+          { role: "user", content: "CASTAWAY-U2" },
+        ],
+      }),
+    });
+    if (!res.ok) return false;
+    const prompt = ((await res.json()) as { prompt?: unknown }).prompt;
+    if (typeof prompt !== "string") return false;
+    const order = ["CASTAWAY-HEAD", "CASTAWAY-U1", "CASTAWAY-A1", "CASTAWAY-MID", "CASTAWAY-U2"].map((mark) => prompt.indexOf(mark));
+    return order.every((at, i) => at >= 0 && (i === 0 || at > (order[i - 1] ?? -1))) && prompt.lastIndexOf("CASTAWAY-MID") === order[3];
+  } catch {
+    return false;
+  }
+}
+
 /** Reads the accepted levels from an error such as: supported levels: low, high, xhigh */
 export function parseSupportedLevels(message: string): string[] | undefined {
   const match = /supported levels?:\s*([a-z, ]+)/i.exec(message);

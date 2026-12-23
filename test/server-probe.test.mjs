@@ -4,6 +4,7 @@ import {
   fetchContextSize,
   fetchModels,
   parseSupportedLevels,
+  probeMidSystem,
   probeReasoning,
   ProbeError,
   thinkingLevelMap,
@@ -90,4 +91,27 @@ test("maps Pi levels to the ones the model accepts", () => {
     max: null,
   });
   assert.equal(thinkingLevelMap({ kind: "any" }), undefined);
+});
+
+test("a template that keeps mid-conversation system messages in place is recognized", async () => {
+  const render = (/** @type {{ role: string, content: string }[]} */ messages) => messages.map((m) => `<|im_start|>${m.role}\n${m.content}<|im_end|>`).join("\n");
+  const inPlace = await fakeServer({ "POST /apply-template": ({ body }) => ({ body: { prompt: render(body.messages) } }) });
+  // A template that gathers every system message at the top.
+  const hoisted = await fakeServer({
+    "POST /apply-template": ({ body }) => ({
+      body: { prompt: render([...body.messages.filter((/** @type {any} */ m) => m.role === "system"), ...body.messages.filter((/** @type {any} */ m) => m.role !== "system")]) },
+    }),
+  });
+  const refuses = await fakeServer({ "POST /apply-template": () => ({ status: 400, body: { error: "System role must be first" } }) });
+  const older = await fakeServer({});
+  try {
+    assert.equal(await probeMidSystem(inPlace.baseUrl, "k"), true);
+    assert.equal(inPlace.requests[0]?.headers.authorization, "Bearer k");
+    assert.equal(await probeMidSystem(hoisted.baseUrl), false);
+    assert.equal(await probeMidSystem(refuses.baseUrl), false);
+    assert.equal(await probeMidSystem(older.baseUrl), false, "a server without /apply-template");
+    assert.equal(await probeMidSystem("http://127.0.0.1:9/v1"), false, "an unreachable server");
+  } finally {
+    for (const s of [inPlace, hoisted, refuses, older]) await s.close();
+  }
 });

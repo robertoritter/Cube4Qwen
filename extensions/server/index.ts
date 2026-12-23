@@ -13,7 +13,7 @@ import {
   saveStoredKey,
   SERVER_LABELS,
 } from "./config.ts";
-import { fetchContextSize, fetchModels, probeReasoning, ProbeError } from "./probe.ts";
+import { fetchContextSize, fetchModels, probeMidSystem, probeReasoning, ProbeError } from "./probe.ts";
 import type { Reasoning } from "./probe.ts";
 import type { ServerInfo } from "./provider.ts";
 import { buildProvider, FALLBACK_CONTEXT, PLACEHOLDER_MODEL, placeholderProvider, withThinkingOff } from "./provider.ts";
@@ -89,7 +89,8 @@ export default async function server(pi: ExtensionAPI): Promise<void> {
           file.servers[name] = config;
           persist();
         }
-        const info: ServerInfo = { models, contextWindow, reasoning };
+        const midSystem = config.server.type === "llamacpp" && (await probeMidSystem(config.server.baseUrl, key));
+        const info: ServerInfo = { models, contextWindow, reasoning, midSystem };
         const label = name === MAIN ? "Castaway" : `Castaway (${name})`;
         pi.registerProvider(providerId(name), buildProvider({ ...config, model }, info, Boolean(key), keyEnv, label));
         status = { state: "ready", config, info, model };
@@ -231,6 +232,7 @@ export default async function server(pi: ExtensionAPI): Promise<void> {
       `  Context: ${ctxSize.toLocaleString("en-US")} tokens${ctxNote}`,
       `  Reasoning levels: ${describeReasoning(status.info.reasoning)}`,
       `  Sampling: ${describeSampling(samplingNow(name, status.model))}`,
+      `  Prompt updates: ${status.info.midSystem ? "added at the end (cache kept)" : "rewrite the first message (cache lost when a mode or plan step changes)"}`,
       `  API key: ${describeKey(status.config.server.key, name)}`,
     ].join("\n");
   }

@@ -79,6 +79,7 @@ The first time you pick a skill that did not come with Castaway, it shows where 
 | `CASTAWAY_NO_CHECKS=1` | Do not run the project's checks after edits |
 | `CASTAWAY_NO_READ_FIRST=1` | Do not require a read before an edit |
 | `CASTAWAY_NO_TRIM=1` | Send long command output to the model untrimmed |
+| `CASTAWAY_NO_MID_SYSTEM=1` | Rewrite the first system message when a prompt section changes, instead of adding the update at the end |
 | `CASTAWAY_NO_SAMPLING=1` | Do not send sampling values; the server's defaults apply |
 | `CASTAWAY_NO_WATCHDOG=1` | Do not stop reasoning that repeats itself |
 | `CASTAWAY_NO_FOLLOW_THROUGH=1` | Do not ask the model to do what it announced and did not do |

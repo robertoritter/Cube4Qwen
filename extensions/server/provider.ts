@@ -13,6 +13,8 @@ export interface ServerInfo {
   contextWindow: number | undefined;
   /** Reasoning support of the selected model. */
   reasoning: Reasoning;
+  /** The chat template keeps mid-conversation system messages in place (see probeMidSystem). */
+  midSystem?: boolean;
 }
 
 export function maxOutputTokens(contextWindow: number): number {
@@ -54,6 +56,8 @@ export function buildProvider(config: CastawayConfig, info: ServerInfo, hasKey: 
           supportsDeveloperRole: false,
           supportsReasoningEffort: sendsEffort,
           maxTokensField: "max_tokens",
+          // Prompt section updates go at the end instead of rewriting the first message.
+          supportsMidConvoSystemMessages: info.midSystem === true && process.env.CASTAWAY_NO_MID_SYSTEM !== "1",
         },
       };
     }),
