@@ -233,7 +233,7 @@ test("$'...' quoting is not a substitution", () => {
 });
 
 import { homedir } from "node:os";
-import { relative } from "node:path";
+import { isAbsolute, relative } from "node:path";
 import { pathToFileURL } from "node:url";
 import { toolPath } from "../extensions/permissions/policy.ts";
 
@@ -267,8 +267,8 @@ test("~ and file:// paths are judged as the place Pi's tools open", () => {
 
   // A project under the home folder may be named through ~.
   const rel = relative(homedir(), process.cwd());
-  if (!rel.startsWith("..")) {
-    assert.equal(needsApproval("read", { path: `~/${rel}/package.json` }, process.cwd(), new Grants()).ask, false);
+  if (!rel.startsWith("..") && !isAbsolute(rel)) {
+    assert.equal(needsApproval("read", { path: `~/${rel.replaceAll("\\", "/")}/package.json` }, process.cwd(), new Grants()).ask, false);
   }
 });
 

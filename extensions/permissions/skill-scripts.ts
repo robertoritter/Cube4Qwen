@@ -43,7 +43,8 @@ export function expandHome(command: string): string {
   return command.replace(/\$(HOME\b|\{HOME\})/g, () => homedir().replaceAll("\\", "/"));
 }
 
-const untilde = (path: string): string => (/^~(\/|$)/.test(path) ? join(homedir(), path.slice(1)) : shellPath(path));
+// Forward slashes on every system: the code below tells a path from a bare word by its "/".
+const untilde = (path: string): string => (/^~(\/|$)/.test(path) ? join(homedir(), path.slice(1)).replaceAll("\\", "/") : shellPath(path));
 
 /** Every piece of the text that may be a path, including those inside quoted code. */
 function candidates(text: string): Set<string> {
