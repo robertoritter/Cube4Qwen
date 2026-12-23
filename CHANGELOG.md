@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- **Windows (experimental).** Runs with Git for Windows: the model's commands go through Git Bash under the same permission rules. Drive paths (`C:/Users`, `/c/Users`) in a command count as outside the project unless they are inside it. Image paths are recognized the way Windows writes them. CI runs on Windows, with an end-to-end run against a stand-in model server.
+- A PowerShell command (Pi's optional tool) always asks.
+
 ## 0.1.0
 
 Everything since 0.0.3. Version 0.0.4, published by hand on the same day, has the same code; 0.1.0 adds the README update, this changelog and the release workflow.

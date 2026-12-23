@@ -130,6 +130,9 @@ Principle: for a small model, written instructions are suggestions it forgets; b
 - [ ] MLX server support (mlx-lm server, LM Studio): detect it, thinking off, real context length. Compare llama.cpp and MLX on the MacBook with the same model and task.
   - Done: LM Studio is detected in `/setup` by `/api/v1/models`, and the context it loaded the model with is read from there (`loaded_instances[].config.context_length`). Tested with a fake server only.
   - Open: thinking off (LM Studio's chat completions docs list no field for it, and mlx-lm's server docs list neither that nor a context length, so nothing is sent); a run against real LM Studio and mlx-lm servers; the comparison.
+- [ ] Windows, through Git for Windows (Pi runs the bash tool in Git Bash there, so the permission rules stay as they are).
+  - Done: CI on `windows-latest` (Node 22 and 24) with every test passing, plus an end-to-end run against a stand-in model server (a command runs in Git Bash; a read outside the project is refused); drive paths in commands (`C:/…`, `/c/…`) judged as outside unless inside the project; commands found on PATH with Windows endings; image paths as Windows writes them; the model is told the shell is Git Bash; Pi's PowerShell tool (off by default) always asks.
+  - Open: a real interactive session on a Windows machine; paste and drag of images in Windows Terminal; saved files are not private by file mode there (the user profile protects them).
 - [ ] Multiple users: llama-server parallel slots, per-user sessions.
 - [ ] RPC hooks good enough to drive a browser interface built on top of Castaway.
 

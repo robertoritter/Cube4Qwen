@@ -40,7 +40,8 @@ Ollama and LM Studio are supported from their documentation and checked with tes
 
 - Node.js 22.19 or newer
 - git (for `/undo`)
-- A local model server with an OpenAI-compatible API: llama.cpp `llama-server`, LM Studio or Ollama
+- A local model server with an OpenAI-compatible API: llama.cpp `llama-server`, LM Studio or Ollama. It may run on another machine.
+- On Windows (experimental): [Git for Windows](https://git-scm.com/download/win). Castaway runs in any terminal there (Windows Terminal, PowerShell, cmd), and the model's commands run in the Git Bash that comes with it, under the same permission rules. The automated tests pass on Windows; a full interactive session has not been checked yet. Pi's PowerShell tool stays off, and if you turn it on, every command through it asks.
 
 ## Install
 
@@ -159,7 +160,8 @@ Ollama e LM Studio são suportados a partir da documentação deles e conferidos
 
 - Node.js 22.19 ou mais novo
 - git (para o `/undo`)
-- Um servidor de modelos local com API compatível com a OpenAI: `llama-server` do llama.cpp, LM Studio ou Ollama
+- Um servidor de modelos local com API compatível com a OpenAI: `llama-server` do llama.cpp, LM Studio ou Ollama. Ele pode rodar em outra máquina.
+- No Windows (experimental): [Git for Windows](https://git-scm.com/download/win). O Castaway roda em qualquer terminal (Windows Terminal, PowerShell, cmd), e os comandos do modelo rodam no Git Bash que vem com ele, com as mesmas regras de permissão. Os testes automatizados passam no Windows; uma sessão interativa completa ainda não foi conferida. A ferramenta PowerShell do Pi fica desligada e, se você a ligar, todo comando por ela pergunta.
 
 ### Instalação
 
