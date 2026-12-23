@@ -18,6 +18,7 @@ test("what an edit or write result says about the change", () => {
   assert.equal(changeNote("edit", "a\nb\n", "a\nc\n"), "Changed: +1 -1 lines.");
   assert.equal(changeNote("edit", "a\n", "a\n"), "Nothing changed: the file is identical to before this call.");
   assert.equal(changeNote("write", undefined, "a\nb\n"), "Created: 2 lines.");
+  assert.equal(changeNote("write", undefined, "ok"), "Created: 1 line.");
   assert.equal(changeNote("write", "a\n", "a\nb\n"), "Overwrote: +1 -0 lines.");
   assert.equal(changeNote("write", "a\n", "a\n"), "Nothing changed: the file already had exactly this content.");
   assert.equal(changeNote("edit", "a\n", undefined), "Warning: the file does not exist after this call.");

@@ -18,7 +18,7 @@ Each phase ends with tests and type-check passing.
 - [x] Verified against a real llama.cpp server with an API key (Qwen4 35B-A3B, 64K context, about 2.7K tokens of fixed context on the first message).
 - [x] Hide Pi's "No models available" warning while first-run setup is running (a placeholder model until the server is connected).
 - [x] "thinking off": Pi sent nothing, so the server kept thinking on. On llama.cpp it now sends `chat_template_kwargs.enable_thinking=false`.
-- [ ] Verify "thinking off" against the real server.
+- [x] Verified "thinking off" against a real llama.cpp server: the request carries `enable_thinking=false` and the answer comes with no reasoning (4 output tokens, against 16 with "low").
 
 ## F2: lean prompt and context
 - [x] Measure the fixed overhead: dump the exact request with `CASTAWAY_DUMP_REQUEST=<file>`.
@@ -76,7 +76,7 @@ See docs/research-pain-points.md, item 1. On hybrid/recurrent models llama.cpp r
 - [x] Plan checklist pinned above the input, ticked by the plan_step tool (text markers were ignored by Qwen; the tool works step by step); /plan. A finished plan disappears 15 s after the run ends.
 - [x] Speed in the footer: tok/s and prompt time per turn.
 - [x] Several servers (/setup adds, /server switches), one Pi provider each; a model per mode (/mode model).
-- [x] Verified on a real task: plan checklist ticked step by step, speed shown, /server and /castaway. Still to check: an "always in this project" rule surviving a restart; a second server and /mode model.
+- [x] Verified on a real task: plan checklist ticked step by step, speed shown, /server and /castaway. An "always in this project" rule survives a restart (checked with a new non-interactive session: the edit ran in the project with the rule and was blocked in one without). Still to check: a second server and /mode model.
 - [x] `/exit` closes Castaway, as an alias of Pi's `/quit`.
 
 ## F10: skill supply-chain safety (before 0.1.0)

@@ -19,7 +19,10 @@ export function lineDelta(before: string, after: string): { added: number; remov
 /** The sentence added to an edit or write result. `undefined` content means the file does not exist. */
 export function changeNote(tool: "edit" | "write", before: string | undefined, after: string | undefined): string {
   if (after === undefined) return "Warning: the file does not exist after this call.";
-  if (before === undefined) return `Created: ${lineDelta("", after).added} lines.`;
+  if (before === undefined) {
+    const lines = lineDelta("", after).added;
+    return `Created: ${lines} ${lines === 1 ? "line" : "lines"}.`;
+  }
   if (before === after) {
     return tool === "write"
       ? "Nothing changed: the file already had exactly this content."
