@@ -64,6 +64,17 @@ export function planSection(steps: Step[]): string {
   ].join("\n");
 }
 
+/**
+ * What to tell a model that stopped with steps of the plan still open, or undefined when
+ * every step is marked. The model often does the work and forgets to mark it.
+ */
+export function openStepsReminder(steps: Step[]): string | undefined {
+  const open = steps.flatMap((s, i) => (s.done ? [] : [i + 1]));
+  if (open.length === 0) return undefined;
+  const which = open.length === 1 ? `Step ${open[0]} of the plan is` : `Steps ${open.join(", ")} of the plan are`;
+  return `${which} not marked as done. For each one: if it is finished, call plan_step with its number; if it is not, do it now and then call plan_step.`;
+}
+
 export function planWidget(steps: Step[]): string[] {
   const done = steps.filter((s) => s.done).length;
   const next = steps.findIndex((s) => !s.done);

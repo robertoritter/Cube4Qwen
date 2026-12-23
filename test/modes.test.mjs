@@ -129,3 +129,11 @@ test("large requests: many files, several steps or stages, long text, project-wi
     "Why does test_soma.py fail? Then tell me what to change.",
   ]) assert.equal(looksLarge(text), false, text);
 });
+
+test("a model that stops with plan steps open is told which ones", async () => {
+  const { openStepsReminder } = await import("../extensions/modes/plan.ts");
+  const step = (/** @type {boolean} */ done) => ({ text: "x", done });
+  assert.equal(openStepsReminder([step(true), step(true)]), undefined);
+  assert.match(openStepsReminder([step(true), step(false)]) ?? "", /^Step 2 of the plan is not marked as done\..*call plan_step/);
+  assert.match(openStepsReminder([step(false), step(true), step(false)]) ?? "", /^Steps 1, 3 of the plan are not marked/);
+});

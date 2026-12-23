@@ -17,7 +17,7 @@ import { allModes, hasPlan, type Mode, modeName, modeSection, nextMode, planBloc
 import { inspectSkill, reviewText } from "./review.ts";
 import { findSkills, isProjectSkill, parseSkill, type Skill, skillDirs } from "./skills.ts";
 import { approvalState, approvalsPath, approveSkill, isBundled } from "./trust.ts";
-import { doneMarkers, extractSteps, markDone, planSection, planWidget, type Step } from "./plan.ts";
+import { doneMarkers, extractSteps, markDone, openStepsReminder, planSection, planWidget, type Step } from "./plan.ts";
 
 function textOf(message: unknown): string {
   const m = message as { role?: string; content?: unknown };
@@ -201,6 +201,7 @@ export default function modes(pi: ExtensionAPI): void {
   });
 
   function sections(event: BeforeAgentStartEvent, ctx: ExtensionContext): undefined {
+    if (event.messageType === "user") remindedOpenSteps = false;
     setCurrentMode(modeName(current));
     const text = modeSection(current);
     if (text) event.systemPromptOptions.sections.mode = text;
@@ -230,9 +231,19 @@ export default function modes(pi: ExtensionAPI): void {
   // agent_end only records that a plan arrived; the question waits until Pi is fully idle
   // (agent_settled), so the follow-up message can start a new run.
   let planReady = false;
+  // The model stopped with plan steps still open: ask once per request to finish or mark them.
+  let remindedOpenSteps = false;
+
   pi.on("agent_end", (event) => {
-    if (current.kind !== "plan") return;
     const last = [...event.messages].reverse().find((m) => (m as { role?: string }).role === "assistant");
+    if (current.kind !== "plan" && plan && !remindedOpenSteps && (last as { stopReason?: string } | undefined)?.stopReason === "stop") {
+      const reminder = openStepsReminder(plan);
+      if (reminder) {
+        remindedOpenSteps = true;
+        pi.sendMessage({ customType: "castaway-plan", content: reminder, display: false }, { triggerTurn: true });
+      }
+    }
+    if (current.kind !== "plan") return;
     planText = textOf(last);
     planReady = hasPlan(planText);
   });
