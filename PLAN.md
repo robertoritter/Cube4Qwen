@@ -148,4 +148,6 @@ Context: Dec 2026 campaign of thousands of fake skills (SKILL.md tells the agent
 
 ## F8: release
 - [ ] README in English and Portuguese, UI translation, CI, npm publish with provenance.
+  - Done for 0.1.0: README in both languages with the measured fixed context (about 1.4k tokens: 1.05k of prompt and tools, 0.3k to 0.4k of project profile and map) and tested hardware; `CHANGELOG.md`; CI; `.github/workflows/release.yml` publishes on a `v*` tag with npm trusted publishing (OIDC), provenance included.
+  - Open: UI translation; the trusted publisher has to be set up on npmjs.com before the first tagged release.
 - [ ] Consider publishing the strongest features as separate Pi packages (instruction condensing, cache-aware context, run-level undo).
