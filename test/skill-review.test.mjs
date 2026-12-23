@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import modes from "../extensions/modes/index.ts";
 import { inspectSkill, reviewText } from "../extensions/modes/review.ts";
+import { readableRoots } from "../extensions/shared/readable.ts";
 import { isProjectSkill } from "../extensions/modes/skills.ts";
 import { approvalState, approvalsPath, approveSkill, isBundled } from "../extensions/modes/trust.ts";
 
@@ -289,3 +290,30 @@ test("which skill folders belong to the project", () => {
   // Started outside any project: the home folder's skills are the user's own.
   assert.equal(isProjectSkill(join(home, ".claude", "skills", "x"), home, home), false);
 });
+
+test("a skill's folder is readable without asking only while that skill is approved", () =>
+  withAgentDir(async () => {
+    const s = session();
+    const user = join(s.agent, "skills", "zz-user");
+    const bundled = new URL("../skills/", import.meta.url).pathname;
+    assert.ok([...readableRoots()].some((dir) => dir.startsWith(bundled)), "bundled skills are readable from the start");
+    assert.equal(readableRoots().has(user), false);
+    assert.equal(readableRoots().has(s.dir), false);
+
+    await s.commands.mode("zz-user", s.ctx);
+    assert.equal(readableRoots().has(user), false, "refused");
+    s.state.user = "Use this skill";
+    await s.commands.mode("zz-user", s.ctx);
+    assert.equal(readableRoots().has(user), true);
+
+    // A new session keeps it readable, until the files change.
+    const again = session();
+    assert.equal(readableRoots().has(user), true);
+    put("extra.md", "new", user);
+    session();
+    assert.equal(readableRoots().has(user), false);
+    again.state.user = "Do not use it";
+    await again.commands.mode("normal", again.ctx);
+    await again.commands.mode("zz-user", again.ctx);
+    assert.equal(readableRoots().has(user), false);
+  }));

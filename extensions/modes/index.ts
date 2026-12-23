@@ -56,10 +56,14 @@ export default function modes(pi: ExtensionAPI): void {
     const file = approvalsPath(agentDir());
     const state = approvalState(file, skill.dir, report);
     if (state !== "approved") {
-      if (!ctx.hasUI) return false;
+      if (!ctx.hasUI) {
+        readableRoots().delete(skill.dir);
+        return false;
+      }
       const root = projectRoot(ctx.cwd, homedir());
       const answer = await ctx.ui.select(reviewText(skill, report, state, root), [USE, "Do not use it"]);
       if (answer !== USE) {
+        readableRoots().delete(skill.dir);
         declined.add(skill.name);
         ctx.ui.notify(`"${skill.name}" was not activated.`, "info");
         return false;
@@ -69,6 +73,8 @@ export default function modes(pi: ExtensionAPI): void {
     }
     // Use the text that was just checked, not the one read when the session started.
     if (report.skillMd !== undefined) skill.body = parseSkill(report.skillMd).body;
+    // A review that cannot be remembered (report.complete false) still covers this session.
+    readableRoots().add(skill.dir);
     return true;
   }
 
@@ -115,8 +121,14 @@ export default function modes(pi: ExtensionAPI): void {
     // Pi's own project folder is included because CASTAWAY_SKILLS=1 lets Pi load it.
     for (const dir of [...dirs, join(root, ".pi", "skills")]) skillRoots().add(dir);
     list = allModes(skills);
-    // The model may read a skill's own files (templates, references) without asking.
-    for (const skill of skills) readableRoots().add(skill.dir);
+    // The model may read a skill's own files (templates, references) without asking,
+    // but only for skills that ship with Castaway or that the user has approved.
+    const approvals = approvalsPath(agentDir);
+    for (const skill of skills) {
+      const trusted = isBundled(skill.dir, BUNDLED_SKILLS) || approvalState(approvals, skill.dir, inspectSkill(skill.dir)) === "approved";
+      if (trusted) readableRoots().add(skill.dir);
+      else readableRoots().delete(skill.dir);
+    }
     show(ctx);
     const waiting = skills.filter((skill) => hidden(skill, ctx)).map((skill) => skill.name);
     if (waiting.length > 0 && ctx.hasUI) {

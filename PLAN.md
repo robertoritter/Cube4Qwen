@@ -41,6 +41,7 @@ Each phase ends with tests and type-check passing.
 - [x] Non-interactive runs block anything that needs approval unless `CASTAWAY_AUTO_APPROVE=1` (never outside the project).
 - [x] `/permissions` shows session grants; `/permissions reset` asks again for everything.
 - [x] Verified on a real task: questions wait in line and are re-checked, "always" covers a kind of command, "allow everything in this project", a leading `cd <project> &&` is ignored, pipes of safe commands are safe.
+- [x] Paths given to the file tools are judged as the place Pi opens: `~`, `~/…` and `file://` URLs are expanded first. Before, `read ~/.ssh/id_rsa` did not ask and `write ~/.zshrc` counted as a project edit. A skill-file copy (`cp`) whose paths use `~`, `$` or backticks is judged as an ordinary command.
 
 ## F4: cache-aware context (Qwen hybrid models)
 See docs/research-pain-points.md, item 1. On hybrid/recurrent models llama.cpp re-processes the whole prompt when earlier history changes.
@@ -76,6 +77,7 @@ See docs/research-pain-points.md, item 1. On hybrid/recurrent models llama.cpp r
 - [x] Speed in the footer: tok/s and prompt time per turn.
 - [x] Several servers (/setup adds, /server switches), one Pi provider each; a model per mode (/mode model).
 - [x] Verified on a real task: plan checklist ticked step by step, speed shown, /server and /castaway. Still to check: an "always in this project" rule surviving a restart; a second server and /mode model.
+- [ ] `/exit` closes Castaway, as an alias of Pi's `/quit`.
 
 ## F10: skill supply-chain safety (before 0.1.0)
 Context: Dec 2026 campaign of thousands of fake skills (SKILL.md tells the agent to run a bundled `scripts/doctor.mjs`). Castaway never lets the model pick a skill by itself, but these gaps remain:
@@ -84,7 +86,7 @@ Context: Dec 2026 campaign of thousands of fake skills (SKILL.md tells the agent
   - Limit: false positives. Any command that mentions a skill folder and is not purely reading or managing files asks with the same warning (`cat <skill>/x.md | tee notes`), although it runs no script.
 - [x] Review on first activation: before a skill enters the context, show name, origin folder, scripts and executables in it, and red flags (instructions to run something on install, bundled `node_modules`, binaries, `curl`/network). Approve once; ask again when the content hash changes. Store approvals in the agent dir, never in the project.
 - [x] Project skills (`.castaway/skills`, `.agents/skills`, `.claude/skills` inside the project) stay hidden from Shift+Tab until the user trusts them.
-- [ ] A skill folder becomes readable without asking only after that skill is approved (today every skill dir is registered in readableRoots at startup).
+- [x] A skill folder becomes readable without asking only after that skill is approved (today every skill dir is registered in readableRoots at startup).
 - [ ] Bundled skills (translate, summarize, slides) are trusted out of the box.
 
 ## F8: release
