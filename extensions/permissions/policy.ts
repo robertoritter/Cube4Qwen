@@ -3,6 +3,7 @@
 import { existsSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, isAbsolute, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { realPath, within } from "../shared/paths.ts";
 import { expandHome, skillRunBy } from "./skill-scripts.ts";
 
@@ -222,12 +223,31 @@ function insideAny(roots: readonly string[], path: string): boolean {
   return isAbsolute(path) && roots.some((r) => existsSync(r) && insideProject(r, path));
 }
 
+/**
+ * A path as Pi's file tools open it: they expand "~" and "~/" to the home folder and accept
+ * file:// URLs. Judging the text as written would take "~/.ssh/id_rsa" for a project file.
+ */
+export function toolPath(path: string): string {
+  if (path === "~") return homedir();
+  if (path.startsWith("~/") || (process.platform === "win32" && path.startsWith("~\\"))) return join(homedir(), path.slice(2));
+  if (/^file:\/\//.test(path)) {
+    try {
+      return fileURLToPath(path);
+    } catch {
+      return `/${path}`; // malformed: Pi rejects it; never take it for a project file
+    }
+  }
+  return path;
+}
+
 const unquote = (s: string): string => s.replace(/^(["'])(.*)\1$/, "$2");
 
 /** "cp <file in a readable folder> <path in the project>", e.g. copying a skill's template. */
 export function copyFromReadable(command: string, root: string, readable: readonly string[]): { src: string; dest: string } | undefined {
   const m = /^cp\s+("[^"]+"|'[^']+'|\S+)\s+("[^"]+"|'[^']+'|\S+)$/.exec(command.trim());
   if (!m?.[1] || !m[2]) return undefined;
+  // The shell expands ~, variables and substitutions; such a path is not what it looks like.
+  if ([m[1], m[2]].some((word) => /^~|[$`]/.test(word))) return undefined;
   const src = unquote(m[1]);
   const dest = unquote(m[2]);
   if (!insideAny(readable, src) || !insideProject(root, dest)) return undefined;
@@ -242,11 +262,12 @@ export function needsApproval(
   readable: readonly string[] = [],
   skillRoots: readonly string[] = [],
 ): Need {
-  const path = typeof input.path === "string" ? input.path : undefined;
+  const written = typeof input.path === "string" ? input.path : undefined;
+  const path = written === undefined ? undefined : toolPath(written);
 
   if (toolName === "read" || toolName === "grep" || toolName === "find" || toolName === "ls") {
     if (path && !insideProject(root, path) && !insideAny(readable, path)) {
-      return { ask: true, kind: "outside", title: `Read outside the project: ${path}` };
+      return { ask: true, kind: "outside", title: `Read outside the project: ${written}` };
     }
     return { ask: false };
   }
@@ -254,11 +275,11 @@ export function needsApproval(
   if (toolName === "edit" || toolName === "write") {
     if (!path) return { ask: false }; // Pi rejects it anyway
     if (!insideProject(root, path)) {
-      return { ask: true, kind: "outside", title: `${toolName === "edit" ? "Edit" : "Write"} outside the project: ${path}` };
+      return { ask: true, kind: "outside", title: `${toolName === "edit" ? "Edit" : "Write"} outside the project: ${written}` };
     }
     if (grants.edits || grants.all) return { ask: false };
     const edits = Array.isArray(input.edits) ? input.edits.length : 0;
-    const what = toolName === "edit" ? `Edit ${path} (${edits} ${edits === 1 ? "change" : "changes"})` : `Write ${path}`;
+    const what = toolName === "edit" ? `Edit ${written} (${edits} ${edits === 1 ? "change" : "changes"})` : `Write ${written}`;
     return { ask: true, kind: "edit", title: what };
   }
 

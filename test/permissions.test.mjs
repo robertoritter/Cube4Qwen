@@ -231,3 +231,64 @@ test("$'...' quoting is not a substitution", () => {
   assert.equal(isSafeCommand("echo $(id)"), false);
   assert.equal(isSafeCommand("echo $HOME"), false);
 });
+
+import { homedir } from "node:os";
+import { relative } from "node:path";
+import { pathToFileURL } from "node:url";
+import { toolPath } from "../extensions/permissions/policy.ts";
+
+test("~ and file:// paths are judged as the place Pi's tools open", () => {
+  assert.equal(toolPath("~"), homedir());
+  assert.equal(toolPath("~/.ssh/id_rsa"), join(homedir(), ".ssh", "id_rsa"));
+  assert.equal(toolPath("file:///etc/hosts"), "/etc/hosts");
+  assert.equal(toolPath("src/~/a.ts"), "src/~/a.ts");
+  assert.equal(toolPath("~user/a"), "~user/a");
+
+  const root = mkdtempSync(join(tmpdir(), "c4q-root-"));
+  try {
+    const all = new Grants();
+    all.all = true;
+    all.edits = true;
+    for (const path of ["~/.ssh/id_rsa", "~", "file:///etc/hosts", "file://%zz"]) {
+      for (const tool of ["read", "grep", "find", "ls", "edit", "write"]) {
+        const need = needsApproval(tool, { path, edits: [] }, root, all);
+        assert.ok(need.ask && need.kind === "outside", `${tool} ${path}`);
+        assert.ok(need.title.includes(path), "the title shows the path as the model wrote it");
+      }
+    }
+    const inside = pathToFileURL(join(root, "a.ts")).href;
+    assert.equal(needsApproval("read", { path: inside }, root, new Grants()).ask, false);
+    const edit = needsApproval("write", { path: inside }, root, new Grants());
+    assert.ok(edit.ask && edit.kind === "edit");
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+
+  // A project under the home folder may be named through ~.
+  const rel = relative(homedir(), process.cwd());
+  if (!rel.startsWith("..")) {
+    assert.equal(needsApproval("read", { path: `~/${rel}/package.json` }, process.cwd(), new Grants()).ask, false);
+  }
+});
+
+test("copying a skill's file never reaches outside the project through ~ or a variable", () => {
+  const base = mkdtempSync(join(tmpdir(), "c4q-skill-"));
+  const root = join(base, "project");
+  const skill = join(base, "skills", "slides");
+  mkdirSync(root);
+  mkdirSync(skill, { recursive: true });
+  const tpl = join(skill, "template.html");
+  writeFileSync(tpl, "x");
+  try {
+    const g = new Grants();
+    g.edits = true;
+    for (const dest of ["~/.zshrc", "$HOME/.zshrc", "${HOME}/.zshrc", "`pwd`/../x", "~"]) {
+      const command = `cp ${tpl} ${dest}`;
+      assert.equal(copyFromReadable(command, root, [skill]), undefined, command);
+      assert.ok(needsApproval("bash", { command }, root, g, [skill]).ask, command);
+    }
+    assert.equal(needsApproval("bash", { command: `cp ${tpl} out.html` }, root, g, [skill]).ask, false);
+  } finally {
+    rmSync(base, { recursive: true, force: true });
+  }
+});
