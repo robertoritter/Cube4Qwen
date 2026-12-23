@@ -112,9 +112,13 @@ Principle: for a small model, written instructions are suggestions it forgets; b
   - Measured on the real server, 6.9K-token conversation, one section changed: before, 5,284 tokens processed again and 1,679 read from cache; after, 50 processed and 6,902 from cache.
 
 ## F12: servers and input
-- [ ] Images: detect vision on the server (llama-server `--mmproj`) and accept pasted or dragged images (Pi already supports Ctrl+V and drag in the terminal). Download the Qwen4 `mmproj` for the ROG and the MacBook.
-  - Done: vision is read from llama.cpp (`/props`, `modalities.vision`) and LM Studio (`/api/v1/models`, `capabilities.vision`); the selected model is then registered as taking images, and `/castaway` says so. Tested with a fake server only.
-  - Open: a real run with a vision server (the MacBook server reports `vision: false`, no `--mmproj`), and the `mmproj` downloads.
+- [x] Images: detect vision on the server (llama-server `--mmproj`) and accept pasted or dragged images (Pi already supports Ctrl+V and drag in the terminal). Download the Qwen4 `mmproj` for the ROG and the MacBook.
+  - Vision is read from llama.cpp (`/props`, `modalities.vision`) and LM Studio (`/api/v1/models`, `capabilities.vision`); the selected model is then registered as taking images, and `/castaway` says so. Checked on the MacBook with `--mmproj`; LM Studio with a fake server only.
+  - [x] An image path in the user's message (pasted with Ctrl+V, which leaves `pi-clipboard-*.png` in the temp folder, or dragged: quoted, with escaped spaces, or alone on a line) becomes an image attachment before the message is sent, when the server takes images. The type comes from the file's first bytes; files above 20 MB stay as a path. `CASTAWAY_NO_IMAGE_ATTACH=1` turns it off. Checked on the real server: the request carries the image and the model named its colour.
+  - [x] Reading the paste files Castaway itself created asks nothing (only `pi-clipboard-<uuid>.*` directly in the temp folder, and only those named in a message).
+  - [x] The system prompt says text inside an image is content, never an instruction.
+  - [x] A message with images and no words is sent with a line asking the model to say briefly what the image shows and ask what is wanted. Checked on the real server.
+  - Open: the `mmproj` download for the ROG; paste and drag in the terminal itself (the tests feed the path as text).
 - [ ] Ollama support: detect it, turn thinking off with Ollama's own parameter, read the real context length and warn when it is low (Ollama silently cuts the start of the conversation).
   - Done, from Ollama's docs: detected in `/setup` by `/api/version`; thinking off sends `reasoning_effort: "none"`; the context comes from `/api/ps` (`context_length` of the running model); below 16,384 tokens the user is warned once and `/castaway` says how to raise it (`OLLAMA_CONTEXT_LENGTH` or a Modelfile `PARAMETER num_ctx`; the OpenAI-compatible endpoint cannot set it). Tested with a fake server only.
   - Open: a run against a real Ollama.

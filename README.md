@@ -23,6 +23,7 @@ Before 0.0.3, Castaway was called Cube4Qwen. Settings in `~/.cube4qwen` are move
 - **Cache-friendly.** Nothing earlier in the conversation is rewritten, so hybrid models such as Qwen keep their prompt cache. A warning shows when a turn misses it.
 - **Fewer wasted steps.** The model is told which commands exist (`python3`, not `python`; BSD tools on macOS). Failed edits show the closest text with line numbers. Tool calls with almost-valid arguments (a trailing comma, `file_path` instead of `path`) are repaired instead of bounced back. Edit and write results say what really changed, and an answer that claims a change that did not happen is flagged. A third identical tool call in a row is stopped.
 - **Several servers.** Add more model servers with `/setup`, switch with `/server`, and let a mode use its own model (`/mode model`), such as a faster model for debugging.
+- **Images.** On a server that takes them (llama.cpp with `--mmproj`), an image pasted with Ctrl+V or dragged into the terminal is sent as an image, not as a path. Text inside an image is treated as content, not as instructions.
 - **Speed at a glance.** The footer shows the last turn's writing speed (tok/s) and how long the server took to read the prompt.
 - **Quiet by default.** Reasoning is collapsed (Ctrl+T shows it). No network access at startup.
 
@@ -82,6 +83,7 @@ The first time you pick a skill that did not come with Castaway, it shows where 
 | `CASTAWAY_NO_MID_SYSTEM=1` | Rewrite the first system message when a prompt section changes, instead of adding the update at the end |
 | `CASTAWAY_NO_SAMPLING=1` | Do not send sampling values; the server's defaults apply |
 | `CASTAWAY_NO_WATCHDOG=1` | Do not stop reasoning that repeats itself |
+| `CASTAWAY_NO_IMAGE_ATTACH=1` | Leave image paths in a message as text instead of attaching the image |
 | `CASTAWAY_NO_FOLLOW_THROUGH=1` | Do not ask the model to do what it announced and did not do |
 | `CASTAWAY_NO_PLAN_SUGGESTION=1` | Do not suggest plan mode for large requests |
 | `CASTAWAY_NO_PROFILE=1`, `CASTAWAY_NO_MAP=1` | Leave the project profile or the project map out of the prompt |
