@@ -1,6 +1,6 @@
-# Cube4Qwen
+# Castaway
 
-A lean, interactive coding agent for local Qwen models, distributed as a Pi package and a standalone CLI (`cube4qwen`). Built from scratch on top of Pi (`@earendil-works/pi-coding-agent`, MIT). Other agents may be studied for ideas, but no code is copied from them.
+A lean, interactive coding agent for local Qwen models, distributed as a Pi package and a standalone CLI (`castaway`). Built from scratch on top of Pi (`@earendil-works/pi-coding-agent`, MIT). Other agents may be studied for ideas, but no code is copied from them.
 
 ## Goals
 
@@ -12,7 +12,7 @@ A lean, interactive coding agent for local Qwen models, distributed as a Pi pack
 
 ## Layout
 
-- `bin/cube4qwen.mjs`: CLI entry.
+- `bin/castaway.mjs`: CLI entry.
 - `src/launcher.mjs`: finds Pi, builds its arguments, starts it. Plain JavaScript with JSDoc types, because Node does not strip TypeScript types inside `node_modules`.
 - `extensions/<name>/index.ts`: Pi extensions, loaded by Pi itself. One folder per feature.
 - `test/`: tests with `node:test`. Tests never call a real model server.
@@ -21,7 +21,7 @@ A lean, interactive coding agent for local Qwen models, distributed as a Pi pack
 
 - `npm test`: run all tests.
 - `npm run typecheck`: type-check JS (via JSDoc) and TS.
-- `npm start`: run Cube4Qwen from the repo.
+- `npm start`: run Castaway from the repo.
 
 ## Rules
 

@@ -92,7 +92,7 @@ export function projectRoot(cwd: string, home: string): string {
 }
 
 export interface Sources {
-  /** Hand-written Cube4Qwen file in the agent dir: used verbatim, replaces the personal file. */
+  /** Hand-written Castaway file in the agent dir: used verbatim, replaces the personal file. */
   manual?: string;
   /** Personal file in the home folder (shared with other agents). */
   personal?: string;
@@ -148,7 +148,7 @@ export function selectContextFiles(
     seen.add(key);
     const decision = decisions[resolve(file.path)] ?? decisions[key];
     if (decision?.mode === "condensed" && decision.summary && decision.hash === hashText(file.content)) {
-      out.push({ path: `${file.path} (condensed by Cube4Qwen)`, content: decision.summary });
+      out.push({ path: `${file.path} (condensed by Castaway)`, content: decision.summary });
     } else {
       out.push(file);
     }

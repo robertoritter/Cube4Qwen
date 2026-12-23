@@ -9,7 +9,7 @@ The user asks for a translation of text or files. Translate meaning, not word by
 
 ## Glossary
 
-1. Before translating, read `.cube4qwen/glossary.md` in the project root if it exists. Each line is `source term = translated term`. Always use those translations.
+1. Before translating, read `.castaway/glossary.md` in the project root if it exists. Each line is `source term = translated term`. Always use those translations.
 2. When you choose a translation for a recurring name or term that is not in the glossary, add it there (create the file if needed). Keep one term per line, sorted.
 3. Product names, code, commands, file paths and URLs are never translated.
 

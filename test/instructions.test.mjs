@@ -17,7 +17,7 @@ const BIG = "- rule\n".repeat(200);
 
 function layout() {
   const home = mkdtempSync(join(tmpdir(), "c4q-home-"));
-  const agent = join(home, ".cube4qwen");
+  const agent = join(home, ".castaway");
   const repo = join(home, "Dev", "proj");
   const sub = join(repo, "src", "deep");
   mkdirSync(agent, { recursive: true });
@@ -39,7 +39,7 @@ test("project root is the nearest git folder, never above home", () => {
   }
 });
 
-test("sources: personal + project; a manual Cube4Qwen file replaces the personal one", () => {
+test("sources: personal + project; a manual Castaway file replaces the personal one", () => {
   const l = layout();
   try {
     assert.deepEqual(findSources(l.sub, l.home, l.agent), {
@@ -87,7 +87,7 @@ test("selection drops middle folders and swaps in approved summaries", () => {
     const out = selectContextFiles(files, sources, decisions);
     assert.equal(out.length, 2);
     assert.equal(out[0]?.content, "- short");
-    assert.match(out[0]?.path ?? "", /condensed by Cube4Qwen/);
+    assert.match(out[0]?.path ?? "", /condensed by Castaway/);
     assert.equal(out[1]?.content, BIG + "project", "stale summary is ignored");
     assert.equal(selectContextFiles(files, sources, decisions, true).length, 3);
   } finally {

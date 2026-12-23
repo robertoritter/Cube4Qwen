@@ -1,10 +1,12 @@
-# Cube4Qwen
+# Castaway
 
 A lean coding agent for **local models**, built on [Pi](https://pi.dev). Made for Qwen on llama.cpp, and works with any OpenAI-compatible local server.
 
 **English** · [Português](#português)
 
-Small local models run well when the agent around them stays out of the way: a short prompt, a stable cache, clear errors and guard rails. Cube4Qwen is that agent.
+Small local models run well when the agent around them stays out of the way: a short prompt, a stable cache, clear errors and guard rails. Castaway is that agent.
+
+Before 0.0.3, Castaway was called Cube4Qwen. Settings in `~/.cube4qwen` are moved automatically on the first run, and `CUBE4QWEN_*` variables still work.
 
 ## What it does
 
@@ -28,11 +30,11 @@ Small local models run well when the agent around them stays out of the way: a s
 ## Install
 
 ```bash
-npm install -g cube4qwen
-cube4qwen
+npm install -g castaway-cli
+castaway
 ```
 
-The first run asks for the server address and, if the server has one, its API key (stored in `~/.cube4qwen/auth.json`, readable only by you, or taken from `CUBE4QWEN_API_KEY`). `/setup` runs it again.
+The first run asks for the server address and, if the server has one, its API key (stored in `~/.castaway/auth.json`, readable only by you, or taken from `CASTAWAY_API_KEY`). `/setup` runs it again.
 
 ## Use
 
@@ -48,25 +50,25 @@ Start it in a project folder and ask for what you need.
 | `/mode model` | Use the current model whenever this mode is picked; `model clear` stops it |
 | `/permissions` | What is allowed; `reset` clears this session, `forget` clears this project's saved rules |
 | `/instructions` | Condensed instruction files; `redo` condenses again |
-| `/cube4qwen` | Each server's model, context and key status |
+| `/castaway` | Each server's model, context and key status |
 | `/thinking` | Reasoning level; `off` really turns reasoning off on llama.cpp |
 | Ctrl+T | Show or hide reasoning |
 
-Skills are read from `.cube4qwen/skills`, `.agents/skills` and `.claude/skills` in the project and in your home folder. A skill of yours with the same name replaces a bundled one.
+Skills are read from `.castaway/skills`, `.agents/skills` and `.claude/skills` in the project and in your home folder. A skill of yours with the same name replaces a bundled one.
 
 ## Environment variables
 
 | Variable | Effect |
 |---|---|
-| `CUBE4QWEN_API_KEY` | Server API key; wins over the stored key |
-| `CUBE4QWEN_HOME` | Settings folder (default `~/.cube4qwen`) |
-| `CUBE4QWEN_AUTO_APPROVE=1` | Non-interactive runs may edit and run commands inside the project |
-| `CUBE4QWEN_ALL_CONTEXT=1` | Send every instruction file Pi finds, not only the selected ones |
-| `CUBE4QWEN_FULL_TOOLS=1` | Keep Pi's full tool descriptions |
-| `CUBE4QWEN_NO_REPAIR=1` | Turn off edit and write repairs |
-| `CUBE4QWEN_ALLOW_DOWNLOADS=1` | Let Pi use the network at startup |
-| `CUBE4QWEN_SKILLS=1` | Let Pi advertise skills to the model on its own |
-| `CUBE4QWEN_DUMP_REQUEST=<file>` | Write each request to a file, for debugging |
+| `CASTAWAY_API_KEY` | Server API key; wins over the stored key |
+| `CASTAWAY_HOME` | Settings folder (default `~/.castaway`) |
+| `CASTAWAY_AUTO_APPROVE=1` | Non-interactive runs may edit and run commands inside the project |
+| `CASTAWAY_ALL_CONTEXT=1` | Send every instruction file Pi finds, not only the selected ones |
+| `CASTAWAY_FULL_TOOLS=1` | Keep Pi's full tool descriptions |
+| `CASTAWAY_NO_REPAIR=1` | Turn off edit and write repairs |
+| `CASTAWAY_ALLOW_DOWNLOADS=1` | Let Pi use the network at startup |
+| `CASTAWAY_SKILLS=1` | Let Pi advertise skills to the model on its own |
+| `CASTAWAY_DUMP_REQUEST=<file>` | Write each request to a file, for debugging |
 
 ## Develop
 
@@ -87,9 +89,11 @@ MIT. Built on [Pi](https://github.com/earendil-works/pi) (MIT).
 
 Um agente de programação enxuto para **modelos locais**, construído sobre o [Pi](https://pi.dev). Feito para o Qwen no llama.cpp, e funciona com qualquer servidor local compatível com a API da OpenAI.
 
-[English](#cube4qwen) · **Português**
+[English](#castaway) · **Português**
 
-Modelos locais pequenos rendem bem quando o agente em volta não atrapalha: prompt curto, cache estável, erros claros e proteções. O Cube4Qwen é esse agente.
+Modelos locais pequenos rendem bem quando o agente em volta não atrapalha: prompt curto, cache estável, erros claros e proteções. O Castaway é esse agente.
+
+Antes da versão 0.0.3, o Castaway se chamava Cube4Qwen. As configurações em `~/.cube4qwen` são movidas sozinhas na primeira execução, e as variáveis `CUBE4QWEN_*` continuam valendo.
 
 ### O que ele faz
 
@@ -113,11 +117,11 @@ Modelos locais pequenos rendem bem quando o agente em volta não atrapalha: prom
 ### Instalação
 
 ```bash
-npm install -g cube4qwen
-cube4qwen
+npm install -g castaway-cli
+castaway
 ```
 
-Na primeira vez, ele pede o endereço do servidor e, se o servidor tiver, a chave de API (guardada em `~/.cube4qwen/auth.json`, legível só por você, ou lida de `CUBE4QWEN_API_KEY`). O `/setup` repete a configuração.
+Na primeira vez, ele pede o endereço do servidor e, se o servidor tiver, a chave de API (guardada em `~/.castaway/auth.json`, legível só por você, ou lida de `CASTAWAY_API_KEY`). O `/setup` repete a configuração.
 
 ### Uso
 
@@ -133,25 +137,25 @@ Abra numa pasta de projeto e peça o que precisa.
 | `/mode model` | Usar o modelo atual sempre que este modo for escolhido; `model clear` desfaz |
 | `/permissions` | O que está liberado; `reset` limpa a sessão, `forget` apaga as regras salvas do projeto |
 | `/instructions` | Arquivos de instrução condensados; `redo` condensa de novo |
-| `/cube4qwen` | Modelo, contexto e chave de cada servidor |
+| `/castaway` | Modelo, contexto e chave de cada servidor |
 | `/thinking` | Nível de raciocínio; `off` desliga o raciocínio de verdade no llama.cpp |
 | Ctrl+T | Mostrar ou esconder o raciocínio |
 
-As skills são lidas de `.cube4qwen/skills`, `.agents/skills` e `.claude/skills`, no projeto e na sua pasta pessoal. Uma skill sua com o mesmo nome substitui a que vem junto.
+As skills são lidas de `.castaway/skills`, `.agents/skills` e `.claude/skills`, no projeto e na sua pasta pessoal. Uma skill sua com o mesmo nome substitui a que vem junto.
 
 ### Variáveis de ambiente
 
 | Variável | Efeito |
 |---|---|
-| `CUBE4QWEN_API_KEY` | Chave de API do servidor; vale mais que a chave guardada |
-| `CUBE4QWEN_HOME` | Pasta de configuração (padrão `~/.cube4qwen`) |
-| `CUBE4QWEN_AUTO_APPROVE=1` | Execuções não interativas podem editar e rodar comandos dentro do projeto |
-| `CUBE4QWEN_ALL_CONTEXT=1` | Envia todos os arquivos de instrução que o Pi encontrar |
-| `CUBE4QWEN_FULL_TOOLS=1` | Mantém as descrições completas das ferramentas do Pi |
-| `CUBE4QWEN_NO_REPAIR=1` | Desliga os consertos de edição e escrita |
-| `CUBE4QWEN_ALLOW_DOWNLOADS=1` | Deixa o Pi usar a rede na inicialização |
-| `CUBE4QWEN_SKILLS=1` | Deixa o Pi anunciar as skills ao modelo por conta própria |
-| `CUBE4QWEN_DUMP_REQUEST=<arquivo>` | Grava cada requisição num arquivo, para depuração |
+| `CASTAWAY_API_KEY` | Chave de API do servidor; vale mais que a chave guardada |
+| `CASTAWAY_HOME` | Pasta de configuração (padrão `~/.castaway`) |
+| `CASTAWAY_AUTO_APPROVE=1` | Execuções não interativas podem editar e rodar comandos dentro do projeto |
+| `CASTAWAY_ALL_CONTEXT=1` | Envia todos os arquivos de instrução que o Pi encontrar |
+| `CASTAWAY_FULL_TOOLS=1` | Mantém as descrições completas das ferramentas do Pi |
+| `CASTAWAY_NO_REPAIR=1` | Desliga os consertos de edição e escrita |
+| `CASTAWAY_ALLOW_DOWNLOADS=1` | Deixa o Pi usar a rede na inicialização |
+| `CASTAWAY_SKILLS=1` | Deixa o Pi anunciar as skills ao modelo por conta própria |
+| `CASTAWAY_DUMP_REQUEST=<arquivo>` | Grava cada requisição num arquivo, para depuração |
 
 ### Desenvolvimento
 

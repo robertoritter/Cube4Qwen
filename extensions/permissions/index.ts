@@ -88,7 +88,7 @@ async function ask(
 
 export default function permissions(pi: ExtensionAPI): void {
   const grants = new Grants();
-  const autoApprove = process.env.CUBE4QWEN_AUTO_APPROVE === "1";
+  const autoApprove = process.env.CASTAWAY_AUTO_APPROVE === "1";
   // Pi may run several tool calls at once; questions wait in line, and each one is
   // re-checked when its turn comes, so an answer like "allow all edits" covers the rest.
   let queue: Promise<unknown> = Promise.resolve();
@@ -103,7 +103,7 @@ export default function permissions(pi: ExtensionAPI): void {
   pi.on("session_start", (_event, ctx) => {
     const root = projectRoot(ctx.cwd, homedir());
     if (root === homedir()) return; // no project-wide rules for the home folder
-    const agentDir = process.env.CUBE4QWEN_AGENT_DIR ?? join(homedir(), ".cube4qwen");
+    const agentDir = process.env.CASTAWAY_AGENT_DIR ?? join(homedir(), ".castaway");
     const file = rulesPath(agentDir, root);
     remembered = { file, rules: loadRules(file, root) };
     applyRemembered();
@@ -117,7 +117,7 @@ export default function permissions(pi: ExtensionAPI): void {
       const need = needsApproval(event.toolName, input, ctx.cwd, grants, [...readableRoots()]);
       // Non-interactive runs cannot ask. Allow only when the user opted in, and never outside the project.
       if (autoApprove && need.ask && need.kind !== "outside" && !need.warning) return undefined;
-      return { block: true, reason: "Not allowed without approval in non-interactive mode (set CUBE4QWEN_AUTO_APPROVE=1)." };
+      return { block: true, reason: "Not allowed without approval in non-interactive mode (set CASTAWAY_AUTO_APPROVE=1)." };
     }
 
     const turn = queue.then(async () => {

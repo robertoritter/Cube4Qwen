@@ -1,7 +1,7 @@
 // Folders outside the project the model may read without asking, such as skill folders.
 // Kept on globalThis so every extension sees the same set, however Pi loads modules.
 
-const KEY = Symbol.for("cube4qwen.readableRoots");
+const KEY = Symbol.for("castaway.readableRoots");
 
 export function readableRoots(): Set<string> {
   const g = globalThis as Record<symbol, Set<string> | undefined>;

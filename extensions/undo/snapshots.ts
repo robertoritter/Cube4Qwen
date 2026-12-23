@@ -17,7 +17,7 @@ export const DEFAULT_EXCLUDES = [
   ".venv/",
   "venv/",
   "__pycache__/",
-  ".cube4qwen/",
+  ".castaway/",
   ".DS_Store",
   "dist/",
   "build/",
@@ -68,8 +68,8 @@ export class ShadowRepo {
     await this.git(["config", "core.bare", "false"]);
     await this.git(["config", "core.autocrlf", "false"]);
     await this.git(["config", "core.quotepath", "false"]);
-    await this.git(["config", "user.name", "Cube4Qwen"]);
-    await this.git(["config", "user.email", "snapshots@cube4qwen.local"]);
+    await this.git(["config", "user.name", "Castaway"]);
+    await this.git(["config", "user.email", "snapshots@castaway.local"]);
     mkdirSync(join(this.gitDir, "info"), { recursive: true });
     writeFileSync(join(this.gitDir, "info", "exclude"), `${DEFAULT_EXCLUDES.join("\n")}\n`);
     writeFileSync(join(this.gitDir, "ROOT"), `${resolve(this.root)}\n`);

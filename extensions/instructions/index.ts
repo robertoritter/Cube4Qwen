@@ -90,7 +90,7 @@ function describe(sources: Sources, decisions: Decisions): string {
     const tokens = current ? estimateTokens(decision?.summary ?? "") : estimateTokens(content);
     lines.push(`${label}: ${shortPath(file)} · ${current ? "condensed" : "original"} · ~${tokens} tokens`);
   };
-  add("Cube4Qwen (manual)", sources.manual, false);
+  add("Castaway (manual)", sources.manual, false);
   add("Personal", sources.personal, true);
   add("Project", sources.project, true);
   return lines.length > 0 ? lines.join("\n") : "No instruction files in use.";
@@ -99,7 +99,7 @@ function describe(sources: Sources, decisions: Decisions): string {
 export default function instructions(pi: ExtensionAPI): void {
   const dir = agentDir();
   const home = homedir();
-  const keepOthers = process.env.CUBE4QWEN_ALL_CONTEXT === "1";
+  const keepOthers = process.env.CASTAWAY_ALL_CONTEXT === "1";
   let decisions = loadDecisions(dir);
 
   async function review(ctx: ExtensionContext): Promise<void> {

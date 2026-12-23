@@ -1,16 +1,16 @@
-// Launcher: starts Pi with Cube4Qwen's bundled extensions and its own config directory.
+// Launcher: starts Pi with Castaway's bundled extensions and its own config directory.
 // Kept as plain JavaScript (with JSDoc types) because Node does not strip TypeScript
 // types for files inside node_modules, which is where a global npm install puts us.
 
 import { spawn } from "node:child_process";
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { constants, homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 export const MIN_NODE = [22, 19, 0];
 
-/** Root folder of the installed cube4qwen package. */
+/** Root folder of the installed castaway package. */
 export const PACKAGE_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
 /**
@@ -29,14 +29,55 @@ export function nodeIsSupported(version, minimum = MIN_NODE) {
 }
 
 /**
- * Directory where Cube4Qwen keeps its settings, sessions and model config.
+ * Directory where Castaway keeps its settings, sessions and model config.
  * Separate from Pi's own ~/.pi/agent so the two never interfere.
  * @param {NodeJS.ProcessEnv} [env]
  * @returns {string}
  */
 export function agentDir(env = process.env) {
-  const custom = env.CUBE4QWEN_HOME?.trim();
-  return custom ? resolve(custom) : join(homedir(), ".cube4qwen");
+  const custom = env.CASTAWAY_HOME?.trim();
+  return custom ? resolve(custom) : join(homedir(), ".castaway");
+}
+
+/** Castaway was called Cube4Qwen before 0.0.3: its environment variables still work. */
+const LEGACY_ENV = "CUBE4QWEN_";
+
+/**
+ * Copies each CUBE4QWEN_* variable to its CASTAWAY_* name when that one is not set.
+ * @param {NodeJS.ProcessEnv} env
+ * @returns {NodeJS.ProcessEnv}
+ */
+export function withLegacyEnv(env) {
+  /** @type {NodeJS.ProcessEnv} */
+  const out = { ...env };
+  for (const [key, value] of Object.entries(env)) {
+    if (!key.startsWith(LEGACY_ENV) || value === undefined) continue;
+    const name = `CASTAWAY_${key.slice(LEGACY_ENV.length)}`;
+    if (out[name] === undefined) out[name] = value;
+  }
+  return out;
+}
+
+/**
+ * One-time move of the old ~/.cube4qwen folder to the new one, renaming the servers file
+ * and the provider ids saved in it and in Pi's settings.
+ * @param {string} dir new folder
+ * @param {string} [legacy] old folder
+ * @returns {boolean} whether it moved something
+ */
+export function migrateLegacyDir(dir, legacy = join(homedir(), ".cube4qwen")) {
+  if (existsSync(dir) || !existsSync(legacy)) return false;
+  renameSync(legacy, dir);
+  const oldFile = join(dir, "cube4qwen.json");
+  if (existsSync(oldFile)) renameSync(oldFile, join(dir, "castaway.json"));
+  for (const name of ["castaway.json", "settings.json"]) {
+    const file = join(dir, name);
+    if (!existsSync(file)) continue;
+    const text = readFileSync(file, "utf8");
+    const updated = text.replace(/"cube4qwen((?:-[a-z0-9-]+)?)(\/|")/g, '"castaway$1$2');
+    if (updated !== text) writeFileSync(file, updated);
+  }
+  return true;
 }
 
 /**
@@ -114,7 +155,7 @@ export function buildPiArgs({ extensions, agentDir: dir, userArgs, systemPrompt,
   return [...args, ...userArgs];
 }
 
-/** Pi settings Cube4Qwen prefers. Applied only when the user has not set them. */
+/** Pi settings Castaway prefers. Applied only when the user has not set them. */
 export const DEFAULT_SETTINGS = {
   // Reasoning stays collapsed; Ctrl+T shows it.
   hideThinkingBlock: true,
@@ -122,7 +163,7 @@ export const DEFAULT_SETTINGS = {
   quietStartup: "header",
 };
 
-/** Shift+Tab switches Cube4Qwen modes; the thinking level stays available as /thinking. */
+/** Shift+Tab switches Castaway modes; the thinking level stays available as /thinking. */
 export const DEFAULT_KEYBINDINGS = {
   "app.thinking.cycle": [],
 };
@@ -169,7 +210,7 @@ export function ensureDefaultSettings(dir) {
 }
 
 /**
- * Cube4Qwen's compact system prompt.
+ * Castaway's compact system prompt.
  * @param {string} [root]
  * @returns {string | undefined}
  */
@@ -180,16 +221,16 @@ export function readSystemPrompt(root = PACKAGE_ROOT) {
 
 /**
  * Environment for Pi. Startup network operations (update checks, tool downloads such as
- * `fd`) are off unless the user opts in with CUBE4QWEN_ALLOW_DOWNLOADS=1.
+ * `fd`) are off unless the user opts in with CASTAWAY_ALLOW_DOWNLOADS=1.
  * @param {NodeJS.ProcessEnv} env
  * @param {string} dir
  * @returns {NodeJS.ProcessEnv}
  */
 export function childEnv(env, dir) {
-  const allowDownloads = env.CUBE4QWEN_ALLOW_DOWNLOADS === "1";
+  const allowDownloads = env.CASTAWAY_ALLOW_DOWNLOADS === "1";
   return {
     ...env,
-    CUBE4QWEN_AGENT_DIR: dir,
+    CASTAWAY_AGENT_DIR: dir,
     PI_SKIP_VERSION_CHECK: "1",
     ...(allowDownloads ? {} : { PI_OFFLINE: "1" }),
   };
@@ -201,11 +242,15 @@ export function childEnv(env, dir) {
  */
 export function run(userArgs) {
   if (!nodeIsSupported(process.version)) {
-    console.error(`Cube4Qwen needs Node.js ${MIN_NODE.join(".")} or newer (found ${process.version}).`);
+    console.error(`Castaway needs Node.js ${MIN_NODE.join(".")} or newer (found ${process.version}).`);
     return Promise.resolve(1);
   }
 
-  const dir = agentDir();
+  const env = withLegacyEnv(process.env);
+  const dir = agentDir(env);
+  if (!env.CASTAWAY_HOME?.trim() && migrateLegacyDir(dir)) {
+    console.error(`Castaway: moved your settings from ~/.cube4qwen to ${dir}.`);
+  }
   ensureDefaultSettings(dir);
   mergeDefaults(dir, "keybindings.json", DEFAULT_KEYBINDINGS);
   const args = buildPiArgs({
@@ -213,11 +258,11 @@ export function run(userArgs) {
     agentDir: dir,
     userArgs,
     systemPrompt: readSystemPrompt(),
-    skills: process.env.CUBE4QWEN_SKILLS === "1",
+    skills: env.CASTAWAY_SKILLS === "1",
   });
   const child = spawn(process.execPath, [piCliPath(), ...args], {
     stdio: "inherit",
-    env: childEnv(process.env, dir),
+    env: childEnv(env, dir),
   });
 
   // Ctrl+C reaches Pi directly from the terminal (same process group), so the

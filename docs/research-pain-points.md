@@ -1,6 +1,6 @@
 # Pain points of local coding agents (research, 2026-12-22)
 
-What people running coding agents on local models complain about, and what Cube4Qwen could do about it. Ordered by priority for Cube4Qwen.
+What people running coding agents on local models complain about, and what Castaway could do about it. Ordered by priority for Castaway.
 
 ## 1. Cache-aware context (Qwen hybrid models)
 - Pain: prefill gets slower every turn ("context snowball"); at ~65K tokens a turn can spend minutes just reading the prompt.
@@ -18,7 +18,7 @@ What people running coding agents on local models complain about, and what Cube4
 
 ## 4. Tool-call repair
 - Pain: small (and even large) models send malformed arguments: stringified JSON, trailing commas, invented keys inside edit's edits[] array.
-- Idea: before validation, repair JSON and drop unknown keys in known tools; count repairs so they show in /cube4qwen.
+- Idea: before validation, repair JSON and drop unknown keys in known tools; count repairs so they show in /castaway.
 
 ## 5. Helpful edit failures
 - Pain: when oldText does not match, models fall back to rewriting the whole file or to sed.
@@ -34,7 +34,7 @@ What people running coding agents on local models complain about, and what Cube4
 ## 8. Short tool lists, modes on demand (F5)
 - Small models choose better from a short tool list. Skills/modes loaded only when active.
 
-## Already done in Cube4Qwen
+## Already done in Castaway
 - Condensed instruction files with approval (not seen in other agents).
 - Lean system prompt and tool descriptions: 2.7K → 1.7K tokens on the first message.
 - Setup that detects reasoning levels and API key sources.

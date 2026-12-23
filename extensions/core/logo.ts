@@ -1,21 +1,19 @@
-// Block-letter wordmark for the startup header: "cube" and "qwen" in purple, "4" in gray.
+// Block-letter wordmark for the startup header: "cast" in sea blue, "away" in sand.
 // Each glyph is drawn on an 8-row pixel grid and packed two pixel rows per text line
 // with half-block characters, so the logo is 4 lines tall.
 
 const GLYPHS: Record<string, string[]> = {
   c: ["....", "....", "####", "#...", "#...", "#...", "####", "...."],
-  u: ["....", "....", "#..#", "#..#", "#..#", "#..#", "####", "...."],
-  b: ["#...", "#...", "####", "#..#", "#..#", "#..#", "####", "...."],
-  e: ["....", "....", "####", "#..#", "####", "#...", "####", "...."],
-  "4": ["#..#", "#..#", "#..#", "####", "...#", "...#", "...#", "...."],
-  q: ["....", "....", "####", "#..#", "#..#", "#..#", "####", "...#"],
+  a: ["....", "....", "####", "...#", "####", "#..#", "####", "...."],
+  s: ["....", "....", "####", "#...", "####", "...#", "####", "...."],
+  t: [".#..", ".#..", "####", ".#..", ".#..", ".#..", ".###", "...."],
   w: [".....", ".....", "#...#", "#...#", "#.#.#", "#.#.#", "#####", "....."],
-  n: ["....", "....", "####", "#..#", "#..#", "#..#", "#..#", "...."],
+  y: ["....", "....", "#..#", "#..#", "#..#", "####", "...#", "####"],
 };
 
 export interface LogoColors {
-  purple: string;
-  gray: string;
+  sea: string;
+  sand: string;
   reset: string;
 }
 
@@ -48,11 +46,7 @@ export function renderWord(word: string, color: string, reset: string): string[]
 }
 
 export function renderLogo(colors: LogoColors): string[] {
-  const parts = [
-    renderWord("cube", colors.purple, colors.reset),
-    renderWord("4", colors.gray, colors.reset),
-    renderWord("qwen", colors.purple, colors.reset),
-  ];
+  const parts = [renderWord("cast", colors.sea, colors.reset), renderWord("away", colors.sand, colors.reset)];
   const height = parts[0]?.length ?? 0;
   return Array.from({ length: height }, (_, i) => parts.map((p) => p[i] ?? "").join(" "));
 }
@@ -71,11 +65,11 @@ export function ansiColors(env: NodeJS.ProcessEnv = process.env): LogoColors {
     return `\x1b[38;2;${r};${g};${b}m`;
   };
   return {
-    purple: fg(BRAND_PURPLE, 135),
-    gray: fg(BRAND_GRAY, 245),
+    sea: fg(BRAND_SEA, 38),
+    sand: fg(BRAND_SAND, 214),
     reset: "\x1b[39m",
   };
 }
 
-export const BRAND_PURPLE = "#8B5CF6";
-export const BRAND_GRAY = "#9CA3AF";
+export const BRAND_SEA = "#0EA5E9";
+export const BRAND_SAND = "#F59E0B";

@@ -64,7 +64,7 @@ export default function modes(pi: ExtensionAPI): void {
   }
 
   pi.on("session_start", (_event, ctx) => {
-    const agentDir = process.env.CUBE4QWEN_AGENT_DIR ?? join(homedir(), ".cube4qwen");
+    const agentDir = process.env.CASTAWAY_AGENT_DIR ?? join(homedir(), ".castaway");
     const root = projectRoot(ctx.cwd, homedir());
     const skills = findSkills(skillDirs(root, homedir(), agentDir, BUNDLED_SKILLS));
     list = allModes(skills);

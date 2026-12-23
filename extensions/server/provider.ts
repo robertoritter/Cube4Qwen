@@ -1,11 +1,11 @@
 // Builds the Pi provider definition from the config and what the server reported.
 
 import type { ProviderConfig } from "@earendil-works/pi-coding-agent";
-import type { Cube4QwenConfig } from "./config.ts";
+import type { CastawayConfig } from "./config.ts";
 import type { Reasoning } from "./probe.ts";
 import { thinkingLevelMap } from "./probe.ts";
 
-export const PROVIDER_ID = "cube4qwen";
+export const PROVIDER_ID = "castaway";
 export const FALLBACK_CONTEXT = 32_768;
 
 export interface ServerInfo {
@@ -24,9 +24,9 @@ export function maxOutputTokens(contextWindow: number): number {
  * at request time, so the key never has to be written into Pi's own config, and a key
  * that happens to start with "$" or "!" is never interpreted by Pi.
  */
-export const RUNTIME_KEY_ENV = "CUBE4QWEN_RUNTIME_KEY";
+export const RUNTIME_KEY_ENV = "CASTAWAY_RUNTIME_KEY";
 
-export function buildProvider(config: Cube4QwenConfig, info: ServerInfo, hasKey: boolean, keyEnv = RUNTIME_KEY_ENV, label = "Cube4Qwen"): ProviderConfig {
+export function buildProvider(config: CastawayConfig, info: ServerInfo, hasKey: boolean, keyEnv = RUNTIME_KEY_ENV, label = "Castaway"): ProviderConfig {
   const contextWindow = info.contextWindow ?? FALLBACK_CONTEXT;
   const selected = config.model ?? info.models[0];
 
@@ -68,7 +68,7 @@ export const PLACEHOLDER_MODEL = "not-connected";
 
 export function placeholderProvider(baseUrl: string): ProviderConfig {
   return {
-    name: "Cube4Qwen",
+    name: "Castaway",
     baseUrl,
     api: "openai-completions",
     apiKey: "local",

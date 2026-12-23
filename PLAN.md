@@ -3,33 +3,33 @@
 Each phase ends with tests and type-check passing.
 
 ## F0: skeleton
-- [x] `cube4qwen` CLI starts Pi with bundled extensions and its own config dir (`~/.cube4qwen`, or `CUBE4QWEN_HOME`).
-- [x] `core` extension with a `/cube4qwen` command.
+- [x] `castaway` CLI starts Pi with bundled extensions and its own config dir (`~/.castaway`, or `CASTAWAY_HOME`).
+- [x] `core` extension with a `/castaway` command.
 - [x] Launcher tests.
 - [x] Verified by running on a real machine (macOS, Node 26, Pi 1.11.0).
 
 ## F1: setup and server connection
-- [x] First-run setup (`/setup`): server type (llama.cpp, LM Studio, Ollama, other), URL, and API key: none, a detected `*_API_KEY` variable, or a pasted key stored in `auth.json` (mode 600). `CUBE4QWEN_API_KEY` overrides everything.
-- [x] Register the provider and model from `~/.cube4qwen/cube4qwen.json` (file mode 600).
+- [x] First-run setup (`/setup`): server type (llama.cpp, LM Studio, Ollama, other), URL, and API key: none, a detected `*_API_KEY` variable, or a pasted key stored in `auth.json` (mode 600). `CASTAWAY_API_KEY` overrides everything.
+- [x] Register the provider and model from `~/.castaway/castaway.json` (file mode 600).
 - [x] Read context size from the server (`/props` on llama.cpp; 32K fallback elsewhere).
 - [x] Detect which reasoning levels the model accepts (one 1-token probe, cached per model) and never send an unsupported one.
-- [x] `/cube4qwen` shows version, server, model, context size, reasoning levels and key source.
-- [x] Startup network operations (update check, `fd` download) are off by default; `CUBE4QWEN_ALLOW_DOWNLOADS=1` turns them on.
+- [x] `/castaway` shows version, server, model, context size, reasoning levels and key source.
+- [x] Startup network operations (update check, `fd` download) are off by default; `CASTAWAY_ALLOW_DOWNLOADS=1` turns them on.
 - [x] Verified against a real llama.cpp server with an API key (Qwen4 35B-A3B, 64K context, about 2.7K tokens of fixed context on the first message).
 - [x] Hide Pi's "No models available" warning while first-run setup is running (a placeholder model until the server is connected).
 - [x] "thinking off": Pi sent nothing, so the server kept thinking on. On llama.cpp it now sends `chat_template_kwargs.enable_thinking=false`.
 - [ ] Verify "thinking off" against the real server.
 
 ## F2: lean prompt and context
-- [x] Measure the fixed overhead: dump the exact request with `CUBE4QWEN_DUMP_REQUEST=<file>`.
+- [x] Measure the fixed overhead: dump the exact request with `CASTAWAY_DUMP_REQUEST=<file>`.
 - [x] Compact system prompt (`assets/system-prompt.md`) replaces Pi's preamble, rules and docs section: 2.7K → 2.1K tokens.
-- [x] Skills from other tools are off by default (`CUBE4QWEN_SKILLS=1` turns them on).
-- [x] Instruction files: only the personal file (home) and the project file (git root) are sent; folders in between are dropped (`CUBE4QWEN_ALL_CONTEXT=1` keeps them). A hand-written `~/.cube4qwen/AGENTS.md` replaces the personal file.
+- [x] Skills from other tools are off by default (`CASTAWAY_SKILLS=1` turns them on).
+- [x] Instruction files: only the personal file (home) and the project file (git root) are sent; folders in between are dropped (`CASTAWAY_ALL_CONTEXT=1` keeps them). A hand-written `~/.castaway/AGENTS.md` replaces the personal file.
 - [x] Big instruction files are condensed once by the local model, shown in an editor for approval, cached by content hash, and redone when the file changes. `/instructions` shows what is in use; `/instructions redo` condenses again.
 - [x] Verify condensing on a real server and measure the new overhead (2.1K → 1.7K tokens).
 - [ ] Condensing prompt: point out contradictory rules instead of copying both.
 - [x] Also accept lowercase names (`agents.md`, `claude.md`) on case-sensitive file systems (Linux); files Pi missed are added.
-- [x] Shorter tool descriptions (2,956 → 1,603 characters); `CUBE4QWEN_FULL_TOOLS=1` restores Pi's.
+- [x] Shorter tool descriptions (2,956 → 1,603 characters); `CASTAWAY_FULL_TOOLS=1` restores Pi's.
 - [x] Check the shorter tool descriptions against a real editing task.
 - [x] UI: reasoning collapsed by default (Ctrl+T shows it), resource listing hidden, defaults never override user settings.
 
@@ -38,7 +38,7 @@ Each phase ends with tests and type-check passing.
 - [x] Safe allow-list (read-only commands, tests, type checks); chaining, redirection, substitution or paths outside the project always ask.
 - [x] Paths confined to the project, including symlinks; reads outside the project ask too.
 - [x] Downloads and installs always ask, even after an "always" answer; Pi's startup downloads are off (F1).
-- [x] Non-interactive runs block anything that needs approval unless `CUBE4QWEN_AUTO_APPROVE=1` (never outside the project).
+- [x] Non-interactive runs block anything that needs approval unless `CASTAWAY_AUTO_APPROVE=1` (never outside the project).
 - [x] `/permissions` shows session grants; `/permissions reset` asks again for everything.
 - [x] Verified on a real task: questions wait in line and are re-checked, "always" covers a kind of command, "allow everything in this project", a leading `cd <project> &&` is ignored, pipes of safe commands are safe.
 
@@ -62,7 +62,7 @@ See docs/research-pain-points.md, item 1. On hybrid/recurrent models llama.cpp r
 - [x] Verified on a real task: edits, a new file and a command run reverted; the model re-read the file and knew.
 
 ## F7: skill-based modes
-- [x] Generic mode system driven by skills: any skill can become a mode, loaded only when the user activates it (skills from the project's and the user's .cube4qwen, .agents and .claude folders).
+- [x] Generic mode system driven by skills: any skill can become a mode, loaded only when the user activates it (skills from the project's and the user's .castaway, .agents and .claude folders).
 - [x] Mode picker like Claude Code's: Shift+Tab cycles normal → plan → skills, /mode picks from a list, the footer shows the mode. Thinking level moves to /thinking.
 - [x] Plan mode: read-only (edits, writes and changing commands are blocked), ends with a plan and offers to execute it.
 - [x] Verified on a real task: plan mode read and planned without changes, "Execute" switched to normal and the plan was applied (6 tests OK). 
@@ -75,7 +75,7 @@ See docs/research-pain-points.md, item 1. On hybrid/recurrent models llama.cpp r
 - [x] Plan checklist pinned above the input, ticked by the plan_step tool (text markers were ignored by Qwen; the tool works step by step); /plan. A finished plan disappears 15 s after the run ends.
 - [x] Speed in the footer: tok/s and prompt time per turn.
 - [x] Several servers (/setup adds, /server switches), one Pi provider each; a model per mode (/mode model).
-- [x] Verified on a real task: plan checklist ticked step by step, speed shown, /server and /cube4qwen. Still to check: an "always in this project" rule surviving a restart; a second server and /mode model.
+- [x] Verified on a real task: plan checklist ticked step by step, speed shown, /server and /castaway. Still to check: an "always in this project" rule surviving a restart; a second server and /mode model.
 
 ## F8: release
 - [ ] README in English and Portuguese, UI translation, CI, npm publish with provenance.

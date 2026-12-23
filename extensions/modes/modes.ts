@@ -1,4 +1,4 @@
-// Modes: how Cube4Qwen works for the next requests. "normal" is the default, "plan"
+// Modes: how Castaway works for the next requests. "normal" is the default, "plan"
 // only reads and proposes, and every skill found can be a mode of its own.
 
 import { isSafeCommand, stripCdToRoot } from "../permissions/policy.ts";

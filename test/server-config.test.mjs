@@ -22,17 +22,17 @@ test("normalizes server URLs", () => {
   assert.equal(normalizeBaseUrl(" https://x.example/ "), "https://x.example/v1");
 });
 
-test("agent dir: launcher env first, then CUBE4QWEN_HOME, then ~/.cube4qwen", () => {
-  assert.equal(agentDir({ CUBE4QWEN_AGENT_DIR: "/a", CUBE4QWEN_HOME: "/b" }), "/a");
-  assert.equal(agentDir({ CUBE4QWEN_HOME: "/b" }), "/b");
-  assert.match(agentDir({}), /\.cube4qwen$/);
+test("agent dir: launcher env first, then CASTAWAY_HOME, then ~/.castaway", () => {
+  assert.equal(agentDir({ CASTAWAY_AGENT_DIR: "/a", CASTAWAY_HOME: "/b" }), "/a");
+  assert.equal(agentDir({ CASTAWAY_HOME: "/b" }), "/b");
+  assert.match(agentDir({}), /\.castaway$/);
 });
 
 test("saves privately and loads back; never stores the key itself", () => {
   const dir = mkdtempSync(join(tmpdir(), "c4q-cfg-"));
   try {
     saveConfig(dir, { server: { type: "llamacpp", baseUrl: "http://h:8080/v1", key: { from: "env", name: "LLAMACPP_API_KEY" } } });
-    const file = join(dir, "cube4qwen.json");
+    const file = join(dir, "castaway.json");
     assert.equal(statSync(file).mode & 0o777, 0o600);
     assert.deepEqual(loadConfig(dir), {
       server: { type: "llamacpp", baseUrl: "http://h:8080/v1", key: { from: "env", name: "LLAMACPP_API_KEY" } },
@@ -47,9 +47,9 @@ test("invalid or missing config loads as undefined", () => {
   const dir = mkdtempSync(join(tmpdir(), "c4q-cfg-"));
   try {
     assert.equal(loadConfig(dir), undefined);
-    writeFileSync(join(dir, "cube4qwen.json"), '{"server":{"type":"nope","baseUrl":"x"}}');
+    writeFileSync(join(dir, "castaway.json"), '{"server":{"type":"nope","baseUrl":"x"}}');
     assert.equal(loadConfig(dir), undefined);
-    writeFileSync(join(dir, "cube4qwen.json"), "not json");
+    writeFileSync(join(dir, "castaway.json"), "not json");
     assert.equal(loadConfig(dir), undefined);
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -63,14 +63,14 @@ test("validates env var names", () => {
 });
 
 test("provider: key from env var, restricted levels and no effort for 'none'", () => {
-  /** @type {import("../extensions/server/config.ts").Cube4QwenConfig} */
+  /** @type {import("../extensions/server/config.ts").CastawayConfig} */
   const config = { server: { type: "llamacpp", baseUrl: "http://h/v1", key: { from: "env", name: "K" } }, model: "a" };
   const p = buildProvider(config, {
     models: ["a", "b"],
     contextWindow: 65536,
     reasoning: { kind: "levels", levels: ["low", "high"] },
   }, true);
-  assert.equal(p.apiKey, "$CUBE4QWEN_RUNTIME_KEY");
+  assert.equal(p.apiKey, "$CASTAWAY_RUNTIME_KEY");
   assert.equal(p.authHeader, true);
   /** @type {any[]} */
   const [a, b] = p.models ?? [];
@@ -101,14 +101,14 @@ test("output budget scales with context, within limits", () => {
 test("reads configs written before key sources existed", () => {
   const dir = mkdtempSync(join(tmpdir(), "c4q-cfg-"));
   try {
-    writeFileSync(join(dir, "cube4qwen.json"), '{"server":{"type":"llamacpp","baseUrl":"h:1","apiKeyEnv":"OLD_KEY"}}');
+    writeFileSync(join(dir, "castaway.json"), '{"server":{"type":"llamacpp","baseUrl":"h:1","apiKeyEnv":"OLD_KEY"}}');
     assert.deepEqual(loadConfig(dir)?.server.key, { from: "env", name: "OLD_KEY" });
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
 });
 
-test("stored key is private and CUBE4QWEN_API_KEY overrides every source", () => {
+test("stored key is private and CASTAWAY_API_KEY overrides every source", () => {
   const dir = mkdtempSync(join(tmpdir(), "c4q-key-"));
   try {
     saveStoredKey(dir, "pasted-secret");
@@ -117,7 +117,7 @@ test("stored key is private and CUBE4QWEN_API_KEY overrides every source", () =>
     assert.equal(resolveKey(dir, { from: "stored" }, {}), "pasted-secret");
     assert.equal(resolveKey(dir, { from: "env", name: "MY_KEY" }, { MY_KEY: "from-env" }), "from-env");
     assert.equal(resolveKey(dir, { from: "none" }, {}), undefined);
-    assert.equal(resolveKey(dir, { from: "stored" }, { CUBE4QWEN_API_KEY: "fixed" }), "fixed");
+    assert.equal(resolveKey(dir, { from: "stored" }, { CASTAWAY_API_KEY: "fixed" }), "fixed");
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

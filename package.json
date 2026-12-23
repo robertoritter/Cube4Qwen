@@ -1,11 +1,11 @@
 {
-  "name": "cube4qwen",
-  "version": "0.0.2",
-  "description": "A lean coding agent for local models (Qwen on llama.cpp and other OpenAI-compatible servers), built on Pi.",
+  "name": "castaway-cli",
+  "version": "0.0.3",
+  "description": "Castaway: a lean local coding agent for Qwen and other models on llama.cpp and OpenAI-compatible servers, built on Pi.",
   "license": "MIT",
   "type": "module",
   "bin": {
-    "cube4qwen": "bin/cube4qwen.mjs"
+    "castaway": "bin/castaway.mjs"
   },
   "files": [
     "bin/",
@@ -21,6 +21,7 @@
   },
   "keywords": [
     "pi-package",
+    "castaway",
     "coding-agent",
     "qwen",
     "llama.cpp",
@@ -32,7 +33,7 @@
     ]
   },
   "scripts": {
-    "start": "node bin/cube4qwen.mjs",
+    "start": "node bin/castaway.mjs",
     "test": "node --test \"test/**/*.test.mjs\"",
     "typecheck": "tsc --noEmit"
   },

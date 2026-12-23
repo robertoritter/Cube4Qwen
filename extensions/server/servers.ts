@@ -1,16 +1,16 @@
-// Several model servers in one file: <agent dir>/cube4qwen.json.
-//   { "servers": { "main": {...}, "cascade": {...} }, "active": "main", "modeModels": { "plan": "cube4qwen-cascade/model" } }
+// Several model servers in one file: <agent dir>/castaway.json.
+//   { "servers": { "main": {...}, "cascade": {...} }, "active": "main", "modeModels": { "plan": "castaway-cascade/model" } }
 // A file from earlier versions (one "server") is read as the "main" server.
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
-import type { Cube4QwenConfig } from "./config.ts";
+import type { CastawayConfig } from "./config.ts";
 import { configPath, parseProfile } from "./config.ts";
 
 export const MAIN = "main";
 
 export interface ServersFile {
-  servers: Record<string, Cube4QwenConfig>;
+  servers: Record<string, CastawayConfig>;
   active: string;
   /** Mode name -> "provider/model" to switch to when that mode is picked. */
   modeModels: Record<string, string>;
@@ -21,18 +21,30 @@ export function isServerName(name: string): boolean {
 }
 
 /** Pi provider id: the main server keeps the original id, so saved model choices still match. */
+/** Why a typed name can't be used for a new server, or undefined if it can. */
+export function nameProblem(name: string, existing: string[]): string | undefined {
+  if (/^(https?:\/\/|localhost\b|\d+\.\d+\.)/.test(name) || name.includes(":") || name.includes("/")) {
+    return 'That looks like an address. First give the server a short name (like "mac"); the address comes next.';
+  }
+  if (existing.includes(name)) return `There is already a server named "${name}". Pick another name, or use /setup to change it.`;
+  if (!isServerName(name)) {
+    return `"${name}" can't be used as a name: use lowercase letters, digits and -, up to 24 characters (like "mac" or "office-pc").`;
+  }
+  return undefined;
+}
+
 export function providerId(name: string): string {
-  return name === MAIN ? "cube4qwen" : `cube4qwen-${name}`;
+  return name === MAIN ? "castaway" : `castaway-${name}`;
 }
 
 export function serverOfProvider(provider: string | undefined): string | undefined {
-  if (provider === "cube4qwen") return MAIN;
-  return provider?.startsWith("cube4qwen-") ? provider.slice("cube4qwen-".length) : undefined;
+  if (provider === "castaway") return MAIN;
+  return provider?.startsWith("castaway-") ? provider.slice("castaway-".length) : undefined;
 }
 
 /** Process-only variable holding a server's resolved key (never written to disk). */
 export function runtimeKeyEnv(name: string): string {
-  return name === MAIN ? "CUBE4QWEN_RUNTIME_KEY" : `CUBE4QWEN_RUNTIME_KEY_${name.toUpperCase().replace(/[^A-Z0-9]/g, "_")}`;
+  return name === MAIN ? "CASTAWAY_RUNTIME_KEY" : `CASTAWAY_RUNTIME_KEY_${name.toUpperCase().replace(/[^A-Z0-9]/g, "_")}`;
 }
 
 export function emptyServers(): ServersFile {
@@ -51,7 +63,7 @@ export function loadServers(dir: string): ServersFile | undefined {
   if (typeof raw !== "object" || raw === null) return undefined;
   const r = raw as { servers?: unknown; active?: unknown; modeModels?: unknown };
   if (typeof r.servers === "object" && r.servers !== null) {
-    const servers: Record<string, Cube4QwenConfig> = {};
+    const servers: Record<string, CastawayConfig> = {};
     for (const [name, value] of Object.entries(r.servers)) {
       const profile = parseProfile(value);
       if (profile && isServerName(name)) servers[name] = profile;

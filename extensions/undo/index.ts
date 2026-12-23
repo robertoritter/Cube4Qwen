@@ -29,10 +29,10 @@ export default function undo(pi: ExtensionAPI): void {
   let warned = false;
 
   pi.on("session_start", async (_event, ctx) => {
-    const agentDir = process.env.CUBE4QWEN_AGENT_DIR ?? join(homedir(), ".cube4qwen");
+    const agentDir = process.env.CASTAWAY_AGENT_DIR ?? join(homedir(), ".castaway");
     const root = projectRoot(ctx.cwd, homedir());
     if (!canSnapshot(root, homedir())) {
-      why = "Undo is off in the home folder. Start Cube4Qwen inside a project folder.";
+      why = "Undo is off in the home folder. Start Castaway inside a project folder.";
     } else if (!(await gitAvailable())) {
       why = "Undo needs git, which was not found.";
     } else {
@@ -73,7 +73,7 @@ export default function undo(pi: ExtensionAPI): void {
       ctx.ui.notify(`Undone: ${changes.length} file(s) are back as they were before "${snap.label}".`, "info");
       pi.sendMessage(
         {
-          customType: "cube4qwen-undo",
+          customType: "castaway-undo",
           content: `The user ran /undo. Every file change from the request "${snap.label}" was reverted:\n${describe(changes)}\nThose changes no longer exist. Read files again before relying on them.`,
           display: false,
         },

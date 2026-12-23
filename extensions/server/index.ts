@@ -1,8 +1,8 @@
 // Server extension: first-run setup, one Pi provider per configured server, switching
-// between servers, and the /cube4qwen status command.
+// between servers, and the /castaway status command.
 
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
-import type { Cube4QwenConfig, KeySource, ServerType } from "./config.ts";
+import type { CastawayConfig, KeySource, ServerType } from "./config.ts";
 import {
   agentDir,
   DEFAULT_URLS,
@@ -20,6 +20,7 @@ import { buildProvider, FALLBACK_CONTEXT, PLACEHOLDER_MODEL, placeholderProvider
 import {
   emptyServers,
   isServerName,
+  nameProblem,
   loadServers,
   MAIN,
   providerId,
@@ -31,12 +32,12 @@ import {
 import { packageVersion } from "../shared/version.ts";
 
 type Status =
-  | { state: "error"; config: Cube4QwenConfig; message: string }
-  | { state: "ready"; config: Cube4QwenConfig; info: ServerInfo; model: string };
+  | { state: "error"; config: CastawayConfig; message: string }
+  | { state: "ready"; config: CastawayConfig; info: ServerInfo; model: string };
 
 function describeKey(source: KeySource, name: string): string {
   if (name === MAIN && process.env[KEY_ENV]?.trim()) return `from $${KEY_ENV}`;
-  if (source.from === "stored") return "stored by Cube4Qwen (auth.json)";
+  if (source.from === "stored") return "stored by Castaway (auth.json)";
   if (source.from === "env") return `from $${source.name}`;
   return "none";
 }
@@ -59,7 +60,7 @@ export default async function server(pi: ExtensionAPI): Promise<void> {
   }
 
   /** Probes one server and registers its provider. Never throws. */
-  async function connect(name: string, config: Cube4QwenConfig, forceProbe = false): Promise<Status> {
+  async function connect(name: string, config: CastawayConfig, forceProbe = false): Promise<Status> {
     const key = resolveKey(dir, config.server.key, process.env, name);
     const source = config.server.key;
     const keyEnv = runtimeKeyEnv(name);
@@ -86,7 +87,7 @@ export default async function server(pi: ExtensionAPI): Promise<void> {
           persist();
         }
         const info: ServerInfo = { models, contextWindow, reasoning };
-        const label = name === MAIN ? "Cube4Qwen" : `Cube4Qwen (${name})`;
+        const label = name === MAIN ? "Castaway" : `Castaway (${name})`;
         pi.registerProvider(providerId(name), buildProvider({ ...config, model }, info, Boolean(key), keyEnv, label));
         status = { state: "ready", config, info, model };
       } catch (error) {
@@ -128,7 +129,7 @@ export default async function server(pi: ExtensionAPI): Promise<void> {
   });
 
   pi.on("before_agent_start", (_event, ctx) => {
-    if (ctx.model?.id === PLACEHOLDER_MODEL && ctx.hasUI) ctx.ui.notify("Not connected to a model server yet. Run /setup.", "warning");
+    if (ctx.model?.id === PLACEHOLDER_MODEL && ctx.hasUI) ctx.ui.notify("No model server is connected. Use /server to pick or add one.", "warning");
     return undefined;
   });
 
@@ -140,9 +141,9 @@ export default async function server(pi: ExtensionAPI): Promise<void> {
       ctx.ui.notify(`Using the API key from $${KEY_ENV}.`, "info");
       return { from: "none" };
     }
-    const found = keyVariables().filter((v) => !v.startsWith("CUBE4QWEN_RUNTIME_KEY"));
+    const found = keyVariables().filter((v) => !v.startsWith("CASTAWAY_RUNTIME_KEY"));
     const useVar = (v: string) => `Yes, use $${v} (already set in this terminal)`;
-    const answer = await ctx.ui.select("Does your server require an API key?", [NO_KEY, ...found.map(useVar), PASTE]);
+    const answer = await ctx.ui.select(`Does "${name}" require an API key?`, [NO_KEY, ...found.map(useVar), PASTE]);
     if (!answer) return undefined;
     if (answer === NO_KEY) return { from: "none" };
     const chosenVar = found.find((v) => answer === useVar(v));
@@ -160,22 +161,24 @@ export default async function server(pi: ExtensionAPI): Promise<void> {
     const answer = await ctx.ui.select("Set up which server?", [...names.map((n) => `Change "${n}"`), NEW]);
     if (!answer) return undefined;
     if (answer !== NEW) return names.find((n) => answer === `Change "${n}"`);
-    const typed = (await ctx.ui.input("Name for the new server (lowercase letters, digits, -)", ""))?.trim().toLowerCase();
-    if (!typed) return undefined;
-    if (!isServerName(typed) || typed in file.servers) {
-      ctx.ui.notify(`"${typed}" is not a valid new name.`, "error");
-      return undefined;
+    for (;;) {
+      const typed = (await ctx.ui.input('Short name for the new server, like "mac" or "office" (the address comes next)', "mac"))
+        ?.trim()
+        .toLowerCase();
+      if (!typed) return undefined;
+      const problem = nameProblem(typed, names);
+      if (!problem) return typed;
+      ctx.ui.notify(problem, "warning");
     }
-    return typed;
   }
 
   async function runSetup(ctx: ExtensionContext, name: string): Promise<void> {
     const types = Object.keys(SERVER_LABELS) as ServerType[];
     const labels = types.map((t) => SERVER_LABELS[t]);
-    const chosen = await ctx.ui.select(`Which model server is "${name}"?`, labels);
+    const chosen = await ctx.ui.select(`What software runs the "${name}" server?`, labels);
     if (!chosen) return;
     const type = types[labels.indexOf(chosen)] as ServerType;
-    const urlInput = await ctx.ui.input(`Server URL (Enter for ${DEFAULT_URLS[type]})`, DEFAULT_URLS[type]);
+    const urlInput = await ctx.ui.input(`Address of "${name}" (Enter for ${DEFAULT_URLS[type]})`, DEFAULT_URLS[type]);
     if (urlInput === undefined) return;
     const baseUrl = normalizeBaseUrl(urlInput.trim() || DEFAULT_URLS[type]);
     const key = await askKey(ctx, name);
@@ -184,7 +187,7 @@ export default async function server(pi: ExtensionAPI): Promise<void> {
     file.servers[name] = { server: { type, baseUrl, key } };
     persist();
     ctx.ui.notify(`Connecting to ${baseUrl}...`, "info");
-    let status = await connect(name, file.servers[name] as Cube4QwenConfig, true);
+    let status = await connect(name, file.servers[name] as CastawayConfig, true);
     if (status.state === "error") {
       ctx.ui.notify(`Saved, but the connection failed: ${status.message}`, "error");
       return;
@@ -200,7 +203,7 @@ export default async function server(pi: ExtensionAPI): Promise<void> {
     const status = statuses.get(name);
     if (!status) return `${name}: not configured`;
     const where = `${SERVER_LABELS[status.config.server.type]} at ${status.config.server.baseUrl}`;
-    if (status.state === "error") return `${name}: ${where}\n  Error: ${status.message}`;
+    if (status.state === "error") return `${name}: ${where} (offline)\n  ${status.message}`;
     const ctxSize = status.info.contextWindow ?? FALLBACK_CONTEXT;
     const ctxNote = status.info.contextWindow ? "" : " (server did not report it; using default)";
     return [
@@ -215,11 +218,11 @@ export default async function server(pi: ExtensionAPI): Promise<void> {
   pi.on("session_start", async (_event, ctx) => {
     const names = Object.keys(file.servers);
     if (!ctx.hasUI) {
-      for (const n of names) if (statuses.get(n)?.state !== "ready") console.error(`Cube4Qwen: ${statusText(n)}`);
+      for (const n of names) if (statuses.get(n)?.state !== "ready") console.error(`Castaway: ${statusText(n)}`);
       return;
     }
     if (names.length === 0) {
-      ctx.ui.notify("Welcome to Cube4Qwen. Let's connect to your model server.", "info");
+      ctx.ui.notify("Welcome to Castaway. Let's connect to your model server.", "info");
       await runSetup(ctx, MAIN);
       return;
     }
@@ -229,12 +232,17 @@ export default async function server(pi: ExtensionAPI): Promise<void> {
     if (!(await useServer(ctx, file.active))) {
       const fallback = names.find((n) => statuses.get(n)?.state === "ready");
       if (fallback) await useServer(ctx, fallback);
-      ctx.ui.notify(`${statusText(file.active)}\nRun /setup to change it${fallback ? `; using "${fallback}" for now` : ""}.`, "error");
+      const now = fallback ? `Using "${fallback}" for now. ` : "";
+      ctx.ui.notify(
+        `Can't reach the "${file.active}" server. Is it turned on?\n${statusText(file.active)}\n` +
+          `${now}Use /server to switch or add a server, or /setup to change this one's address.`,
+        "error",
+      );
     }
   });
 
   pi.registerCommand("setup", {
-    description: "Connect Cube4Qwen to a model server, or add another one",
+    description: "Connect Castaway to a model server, or add another one",
     handler: async (args, ctx) => {
       const wanted = args.trim().toLowerCase();
       const name = wanted ? (isServerName(wanted) ? wanted : undefined) : await chooseName(ctx);
@@ -255,7 +263,7 @@ export default async function server(pi: ExtensionAPI): Promise<void> {
         statuses.delete(target);
         if (file.active === target) file.active = Object.keys(file.servers)[0] as string;
         persist();
-        return ctx.ui.notify(`Removed "${target}". Restart Cube4Qwen to drop it from /model.`, "info");
+        return ctx.ui.notify(`Removed "${target}". Restart Castaway to drop it from /model.`, "info");
       }
       const names = Object.keys(file.servers);
       if (names.length === 0) return ctx.ui.notify("No servers yet. Run /setup.", "info");
@@ -278,13 +286,13 @@ export default async function server(pi: ExtensionAPI): Promise<void> {
     },
   });
 
-  pi.registerCommand("cube4qwen", {
-    description: "Show Cube4Qwen version and each server's model, context size and reasoning levels",
+  pi.registerCommand("castaway", {
+    description: "Show Castaway version and each server's model, context size and reasoning levels",
     handler: async (_args, ctx) => {
       const names = Object.keys(file.servers);
       const body = names.length > 0 ? names.map(statusText).join("\n") : "Not configured. Run /setup.";
       const anyError = names.some((n) => statuses.get(n)?.state !== "ready");
-      ctx.ui.notify(`Cube4Qwen ${packageVersion()}\n${body}`, anyError ? "warning" : "info");
+      ctx.ui.notify(`Castaway ${packageVersion()}\n${body}`, anyError ? "warning" : "info");
     },
   });
 }

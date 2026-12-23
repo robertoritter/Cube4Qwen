@@ -1,4 +1,4 @@
-// Cube4Qwen's own settings file: <agent dir>/cube4qwen.json.
+// Castaway's own settings file: <agent dir>/castaway.json.
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
@@ -12,7 +12,7 @@ export type ServerType = "llamacpp" | "lmstudio" | "ollama" | "openai-compatible
  * - none: the server has no key
  * - stored: pasted during setup, kept in <agent dir>/auth.json (mode 600)
  * - env: read from the named environment variable
- * CUBE4QWEN_API_KEY, when set, always wins.
+ * CASTAWAY_API_KEY, when set, always wins.
  */
 export type KeySource = { from: "none" } | { from: "stored" } | { from: "env"; name: string };
 
@@ -27,7 +27,7 @@ export interface Detected {
   reasoning: Reasoning;
 }
 
-export interface Cube4QwenConfig {
+export interface CastawayConfig {
   server: ServerConfig;
   model?: string;
   /** Cached results of probes that cost a model call. */
@@ -48,16 +48,16 @@ export const DEFAULT_URLS: Record<ServerType, string> = {
   "openai-compatible": "http://127.0.0.1:8000/v1",
 };
 
-/** Same rule as the launcher, which also exports CUBE4QWEN_AGENT_DIR for us. */
+/** Same rule as the launcher, which also exports CASTAWAY_AGENT_DIR for us. */
 export function agentDir(env: NodeJS.ProcessEnv = process.env): string {
-  const fromLauncher = env.CUBE4QWEN_AGENT_DIR?.trim();
+  const fromLauncher = env.CASTAWAY_AGENT_DIR?.trim();
   if (fromLauncher) return resolve(fromLauncher);
-  const custom = env.CUBE4QWEN_HOME?.trim();
-  return custom ? resolve(custom) : join(homedir(), ".cube4qwen");
+  const custom = env.CASTAWAY_HOME?.trim();
+  return custom ? resolve(custom) : join(homedir(), ".castaway");
 }
 
 export function configPath(dir: string): string {
-  return join(dir, "cube4qwen.json");
+  return join(dir, "castaway.json");
 }
 
 /** Adds /v1 when missing and drops trailing slashes. */
@@ -73,9 +73,9 @@ function isServerType(value: unknown): value is ServerType {
 }
 
 /** One server's settings from parsed JSON; undefined when invalid. */
-export function parseProfile(raw: unknown): Cube4QwenConfig | undefined {
+export function parseProfile(raw: unknown): CastawayConfig | undefined {
   if (typeof raw !== "object" || raw === null) return undefined;
-  const r = raw as Partial<Cube4QwenConfig>;
+  const r = raw as Partial<CastawayConfig>;
   const server = r.server;
   if (!server || !isServerType(server.type) || typeof server.baseUrl !== "string") return undefined;
   return {
@@ -86,7 +86,7 @@ export function parseProfile(raw: unknown): Cube4QwenConfig | undefined {
 }
 
 /** The single-server file of earlier versions. Returns undefined when the file is missing or invalid. */
-export function loadConfig(dir: string): Cube4QwenConfig | undefined {
+export function loadConfig(dir: string): CastawayConfig | undefined {
   const file = configPath(dir);
   if (!existsSync(file)) return undefined;
   try {
@@ -96,7 +96,7 @@ export function loadConfig(dir: string): Cube4QwenConfig | undefined {
   }
 }
 
-export function saveConfig(dir: string, config: Cube4QwenConfig): void {
+export function saveConfig(dir: string, config: CastawayConfig): void {
   const file = configPath(dir);
   mkdirSync(dirname(file), { recursive: true });
   writeFileSync(file, `${JSON.stringify(config, null, 2)}\n`, { mode: 0o600 });
@@ -114,7 +114,7 @@ function parseKeySource(server: Partial<ServerConfig> & { apiKeyEnv?: unknown })
 }
 
 /** Fixed variable name that overrides every other key source. */
-export const KEY_ENV = "CUBE4QWEN_API_KEY";
+export const KEY_ENV = "CASTAWAY_API_KEY";
 
 export function authPath(dir: string): string {
   return join(dir, "auth.json");
@@ -148,7 +148,7 @@ export function loadStoredKey(dir: string, server = "main"): string | undefined 
 
 /**
  * Resolves the key to use right now, or undefined when the server needs none.
- * CUBE4QWEN_API_KEY overrides the main server's key only.
+ * CASTAWAY_API_KEY overrides the main server's key only.
  */
 export function resolveKey(dir: string, source: KeySource, env: NodeJS.ProcessEnv = process.env, server = "main"): string | undefined {
   const fixed = env[KEY_ENV]?.trim();
