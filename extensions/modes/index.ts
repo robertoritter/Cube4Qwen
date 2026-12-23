@@ -11,6 +11,7 @@ import { projectRoot } from "../instructions/select.ts";
 import { readableRoots, skillRoots } from "../shared/readable.ts";
 import { agentDir } from "../server/config.ts";
 import { loadServers, setModeModel } from "../server/servers.ts";
+import { setCurrentMode } from "../shared/mode.ts";
 import { looksLarge } from "./large.ts";
 import { allModes, hasPlan, type Mode, modeName, modeSection, nextMode, planBlocks } from "./modes.ts";
 import { inspectSkill, reviewText } from "./review.ts";
@@ -200,6 +201,7 @@ export default function modes(pi: ExtensionAPI): void {
   });
 
   function sections(event: BeforeAgentStartEvent, ctx: ExtensionContext): undefined {
+    setCurrentMode(modeName(current));
     const text = modeSection(current);
     if (text) event.systemPromptOptions.sections.mode = text;
     else delete event.systemPromptOptions.sections.mode;

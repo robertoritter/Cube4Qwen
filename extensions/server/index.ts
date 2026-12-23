@@ -29,7 +29,9 @@ import {
   serverOfProvider,
   type ServersFile,
 } from "./servers.ts";
+import { currentMode } from "../shared/mode.ts";
 import { repairCount } from "../shared/repairs.ts";
+import { describeSampling, type Sampling, samplingFor, withSampling } from "./sampling.ts";
 import { packageVersion } from "../shared/version.ts";
 
 type Status =
@@ -121,12 +123,28 @@ export default async function server(pi: ExtensionAPI): Promise<void> {
   }
 
   // "/thinking off" really turns reasoning off on llama.cpp (chat template switch).
+  // Sampling values for the model family and mode go with every request (see sampling.ts).
+  const sendSampling = process.env.CASTAWAY_NO_SAMPLING !== "1";
+  function samplingNow(name: string, modelId: string): Sampling | undefined {
+    const status = statuses.get(name);
+    if (!sendSampling || status?.state !== "ready") return undefined;
+    return samplingFor({
+      modelId,
+      serverType: status.config.server.type,
+      thinking: pi.getThinkingLevel() !== "off",
+      mode: currentMode(),
+      overrides: loadServers(dir)?.sampling,
+    });
+  }
+
   pi.on("before_provider_request", (event, ctx) => {
     const name = serverOfProvider(ctx.model?.provider);
-    if (!name || pi.getThinkingLevel() !== "off") return undefined;
+    if (!name) return undefined;
     const status = statuses.get(name);
-    if (status?.state !== "ready" || status.config.server.type !== "llamacpp") return undefined;
-    return withThinkingOff(event.payload);
+    if (status?.state !== "ready") return undefined;
+    let payload = withSampling(event.payload, samplingNow(name, ctx.model?.id ?? ""));
+    if (pi.getThinkingLevel() === "off" && status.config.server.type === "llamacpp") payload = withThinkingOff(payload);
+    return payload === event.payload ? undefined : payload;
   });
 
   pi.on("before_agent_start", (_event, ctx) => {
@@ -212,6 +230,7 @@ export default async function server(pi: ExtensionAPI): Promise<void> {
       `  Model: ${status.model}`,
       `  Context: ${ctxSize.toLocaleString("en-US")} tokens${ctxNote}`,
       `  Reasoning levels: ${describeReasoning(status.info.reasoning)}`,
+      `  Sampling: ${describeSampling(samplingNow(name, status.model))}`,
       `  API key: ${describeKey(status.config.server.key, name)}`,
     ].join("\n");
   }

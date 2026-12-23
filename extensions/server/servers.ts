@@ -6,6 +6,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import type { CastawayConfig } from "./config.ts";
 import { configPath, parseProfile } from "./config.ts";
+import { parseSampling, type Sampling } from "./sampling.ts";
 
 export const MAIN = "main";
 
@@ -14,6 +15,8 @@ export interface ServersFile {
   active: string;
   /** Mode name -> "provider/model" to switch to when that mode is picked. */
   modeModels: Record<string, string>;
+  /** Sampling values per mode, or "default" for all (see sampling.ts). */
+  sampling?: Record<string, Sampling>;
 }
 
 export function isServerName(name: string): boolean {
@@ -75,7 +78,8 @@ export function loadServers(dir: string): ServersFile | undefined {
     if (typeof r.modeModels === "object" && r.modeModels !== null) {
       for (const [mode, model] of Object.entries(r.modeModels)) if (typeof model === "string") modeModels[mode] = model;
     }
-    return { servers, active, modeModels };
+    const sampling = parseSampling((raw as { sampling?: unknown }).sampling);
+    return { servers, active, modeModels, ...(Object.keys(sampling).length > 0 ? { sampling } : {}) };
   }
   const legacy = parseProfile(raw);
   return legacy ? { servers: { [MAIN]: legacy }, active: MAIN, modeModels: {} } : undefined;
