@@ -195,7 +195,7 @@ function session() {
     await commands.mode("normal", ctx);
     return seen.join("\n");
   };
-  return { project, agent, dir, ctx, commands, shortcuts, state, notes, section, evilPrompts, userPrompts, cycle };
+  return { project, agent, dir, ctx, commands, shortcuts, state, notes, prompts, section, evilPrompts, userPrompts, cycle };
 }
 
 /** @param {() => Promise<void>} run */
@@ -316,4 +316,22 @@ test("a skill's folder is readable without asking only while that skill is appro
     await again.commands.mode("normal", again.ctx);
     await again.commands.mode("zz-user", again.ctx);
     assert.equal(readableRoots().has(user), false);
+  }));
+
+test("skills that ship with Castaway need no review, are in Shift+Tab and are readable from the start", () =>
+  withAgentDir(async () => {
+    const s = session();
+    const bundled = new URL("../skills/", import.meta.url).pathname;
+    const seen = await s.cycle();
+    for (const name of ["slides", "summarize", "translate"]) {
+      await s.commands.mode(name, s.ctx);
+      const text = s.section() ?? "";
+      assert.match(text, new RegExp(`"${name}" mode`));
+      // A skill of the user's with the same name replaces the bundled one, and is reviewed like any other.
+      if (!text.includes(join(bundled, name))) continue;
+      assert.ok(seen.includes(`"${name}" mode`), `${name} is in the Shift+Tab cycle`);
+      assert.ok(readableRoots().has(join(bundled, name)));
+      assert.equal(s.prompts.filter((p) => p.title.includes(`"${name}"`)).length, 0, `${name} is not reviewed`);
+    }
+    assert.equal(existsSync(approvalsPath(s.agent)), false, "nothing needs to be stored for them");
   }));

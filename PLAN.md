@@ -87,7 +87,8 @@ Context: Dec 2026 campaign of thousands of fake skills (SKILL.md tells the agent
 - [x] Review on first activation: before a skill enters the context, show name, origin folder, scripts and executables in it, and red flags (instructions to run something on install, bundled `node_modules`, binaries, `curl`/network). Approve once; ask again when the content hash changes. Store approvals in the agent dir, never in the project.
 - [x] Project skills (`.castaway/skills`, `.agents/skills`, `.claude/skills` inside the project) stay hidden from Shift+Tab until the user trusts them.
 - [x] A skill folder becomes readable without asking only after that skill is approved (today every skill dir is registered in readableRoots at startup).
-- [ ] Bundled skills (translate, summarize, slides) are trusted out of the box.
+- [x] Bundled skills (translate, summarize, slides) are trusted out of the box.
+  - Limit: a skill with the same name in the project or the home folder still replaces the bundled one. It is reviewed like any other (and a project one is hidden from Shift+Tab), but until then the bundled skill of that name cannot be picked.
 
 ## F8: release
 - [ ] README in English and Portuguese, UI translation, CI, npm publish with provenance.
