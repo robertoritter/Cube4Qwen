@@ -79,6 +79,31 @@ See docs/research-pain-points.md, item 1. On hybrid/recurrent models llama.cpp r
 - [x] Verified on a real task: plan checklist ticked step by step, speed shown, /server and /castaway. An "always in this project" rule survives a restart (checked with a new non-interactive session: the edit ran in the project with the rule and was blocked in one without). Still to check: a second server and /mode model.
 - [x] `/exit` closes Castaway, as an alias of Pi's `/quit`.
 
+## F11: staying on track in long tasks (small models, big context)
+Principle: for a small model, written instructions are suggestions it forgets; behavior built into Castaway is what it cannot skip (seen: "[done N]" text markers were ignored, the plan_step tool worked at once). Pitch: "Castaway does not accept 'done' without proof." Suggested order: 1, 2, 3, 4, 5, then the rest.
+- [x] 1. Done only after checks: after edits, run the project's checks (tests, type check, lint, from the project profile below) and give the result to the model. If it tries to finish with failing checks, it gets "the checks are failing; fix them or explain why".
+  - The checks run when the model finishes, not after each edit, and only after the user allowed the commands (session or project; a new command asks again). A check the model ran itself after its last edit is not repeated. A request is sent back at most 3 times; an answer with no new edit counts as the explanation. `/checks` runs them by hand, `/checks off` stops them.
+  - Detection lives in `extensions/checks/detect.ts` until the project profile (item 4) takes it over. Verified with Qwen: a rename that broke a test was sent back and fixed.
+- [ ] 2. Read before edit, enforced: an edit to a file not read in this session, or changed since it was read, is refused with "read the file first".
+- [ ] 3. Smart output trimming: long test or build output reaches the model as failures plus a summary (the first errors for compilers), with the full output kept for the user. Keeps the context lean and the model focused.
+- [ ] 4. Project profile, automatic: detect the project type (`package.json`, `pyproject.toml`/`requirements.txt`, `go.mod`, `Cargo.toml`, `Makefile`, `Dockerfile`, …) and add 3 to 5 lines with that project's real commands (install, test, type-check, run), computed once per session like the environment section, so the cache holds.
+- [ ] 5. Project map: a short list of files and main symbols, computed once per session (cache-stable), so the model knows where to look instead of searching every step (like Aider's repo map). Keep it small; refresh only on request or after compaction.
+- [ ] 6. Claims checked, extended: besides file changes (F5), check "tests passed" / "it runs" claims against the commands actually run in the turn and their exit codes.
+- [ ] 7. Plan suggested for big requests: when a request looks large (many files or several stages), suggest plan mode before editing.
+- [ ] 8. No interactive commands: one line in the system prompt (always pass non-interactive flags: `npm init -y`, `git commit -m`, `apt -y`, no editors or pagers) plus `GIT_PAGER=cat`/`PAGER=cat` in the bash environment.
+- [ ] 9. Reasoning loop watchdog: detect repetition in the reasoning while it streams, abort and retry with a nudge ("decide and act"). Today's loop breaker only catches repeated tool calls.
+- [ ] 10. "Thinks but does not act": rescue a tool call left inside the reasoning or the text and run it; detect replies that announce an action ("now I'll run the tests") and end without a tool call, and ask the model to do it.
+- [ ] 11. Recommended sampling per model family and mode: send Qwen's published values automatically (coding/thinking: temperature 0.6, top_p 0.95, top_k 20, min_p 0, presence_penalty 0) instead of relying on server defaults; different presets per mode (code, plan, translate).
+- [ ] 12. Bundled skills as modes, short and written for small models: `spec` (interviews the user before planning: goal, constraints, acceptance checks), `debug` (reproduce, isolate, one hypothesis at a time, fix, re-run), `review` (read the diff, check tests, security basics, report by severity).
+- [ ] 13. Investigate the prompt-cache loss when switching modes (cache hit dropped to about 31% when leaving plan mode); likely the Qwen template moving mid-conversation system messages.
+
+## F12: servers and input
+- [ ] Images: detect vision on the server (llama-server `--mmproj`) and accept pasted or dragged images (Pi already supports Ctrl+V and drag in the terminal). Download the Qwen4 `mmproj` for the ROG and the MacBook.
+- [ ] Ollama support: detect it, turn thinking off with Ollama's own parameter, read the real context length and warn when it is low (Ollama silently cuts the start of the conversation).
+- [ ] MLX server support (mlx-lm server, LM Studio): detect it, thinking off, real context length. Compare llama.cpp and MLX on the MacBook with the same model and task.
+- [ ] Multiple users: llama-server parallel slots, per-user sessions.
+- [ ] RPC hooks good enough to drive a browser interface built on top of Castaway.
+
 ## F10: skill supply-chain safety (before 0.1.0)
 Context: Dec 2026 campaign of thousands of fake skills (SKILL.md tells the agent to run a bundled `scripts/doctor.mjs`). Castaway never lets the model pick a skill by itself, but these gaps remain:
 - [x] Commands that run a file inside a skill folder (any readable skill root, including project skills) always ask, with their own warning ("runs a script shipped by skill X"); no grant covers them: not "allow everything in this project", not a family rule, not an "always" rule. The prompt offers only Yes once / No. Today `grants.all` or a family grant like `node …` would let `node ~/.claude/skills/x/scripts/doctor.mjs` through (policy.ts, needsApproval, bash branch).
