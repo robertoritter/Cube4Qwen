@@ -35,10 +35,7 @@ export default function modes(pi: ExtensionAPI): void {
 
   function show(ctx: ExtensionContext): void {
     if (!ctx.hasUI) return;
-    ctx.ui.setStatus(
-      "mode",
-      current.kind === "normal" ? undefined : `⏵⏵ ${modeName(current)} mode (shift+tab to change)`,
-    );
+    ctx.ui.setStatus("mode", `⏵⏵ ${modeName(current)} mode (shift+tab to change)`);
   }
 
   // The model in use before a mode with its own model took over; restored when leaving it.
