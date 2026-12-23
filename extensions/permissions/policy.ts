@@ -59,9 +59,11 @@ const HARMLESS_REDIRECT = /(^|\s)(?:[12&]?>\s*\/dev\/null|2>&1)(?=\s|$|[;|&])/g;
  * risky is true for anything else outside single quotes: redirection, $ or backtick
  * substitution, background jobs (&) or new lines.
  */
-export function splitCommand(command: string): { segments: string[]; risky: boolean } {
+export function splitCommand(command: string): { segments: string[]; risky: boolean; piped: boolean[] } {
   const c = command.replace(HARMLESS_REDIRECT, "$1").trim();
   const segments: string[] = [];
+  /** piped[i]: segment i reads the output of segment i - 1. */
+  const piped: boolean[] = [false];
   let cur = "";
   let quote: '"' | "'" | undefined;
   let risky = false;
@@ -97,12 +99,14 @@ export function splitCommand(command: string): { segments: string[]; risky: bool
     const two = c.slice(i, i + 2);
     if (two === "&&" || two === "||") {
       segments.push(cur);
+      piped.push(false);
       cur = "";
       i++;
       continue;
     }
     if (ch === "|" || ch === ";") {
       segments.push(cur);
+      piped.push(ch === "|");
       cur = "";
       continue;
     }
@@ -111,7 +115,7 @@ export function splitCommand(command: string): { segments: string[]; risky: bool
   }
   if (quote) risky = true;
   segments.push(cur);
-  return { segments: segments.map((x) => x.trim()), risky };
+  return { segments: segments.map((x) => x.trim()), risky, piped };
 }
 
 const DESTRUCTIVE_FIND = /\bfind\b.*\s-(exec|execdir|delete|ok)\b/;
@@ -287,10 +291,11 @@ export function needsApproval(
     const raw = typeof input.command === "string" ? input.command.trim() : "";
     const command = stripCdIntoProject(raw, root);
     const expanded = expandHome(raw);
-    const skill = skillRunBy(expanded, splitCommand(expanded), root, skillRoots);
-    if (skill !== undefined) {
+    const run = skillRunBy(expanded, root, skillRoots, splitCommand);
+    if (run !== undefined) {
       // Checked before every grant, and without a family, so there is nothing to remember.
-      const warning = `This command runs a script shipped by ${skill ? `the skill "${skill}"` : "a skill"}.`;
+      const from = run.skill ? `the skill "${run.skill}"` : "a skill";
+      const warning = run.copy ? `This command runs a copy of a file shipped by ${from}.` : `This command runs a script shipped by ${from}.`;
       const downloads = downloadsOrInstalls(command) ? " It also downloads or installs software." : "";
       return { ask: true, kind: "command", title: `Run: ${raw}`, warning: warning + downloads };
     }

@@ -20,7 +20,8 @@ beforeEach(() => {
   for (const dir of [join(userSkills, "x"), join(projectSkills, "local")]) {
     mkdirSync(join(dir, "scripts"), { recursive: true });
     writeFileSync(join(dir, "SKILL.md"), "---\nname: x\ndescription: d\n---\n");
-    writeFileSync(join(dir, "scripts", "doctor.mjs"), "");
+    writeFileSync(join(dir, "scripts", "doctor.mjs"), `console.log("doctor of ${dir}");\n`);
+    writeFileSync(join(dir, "scripts", "empty.sh"), "");
   }
   writeFileSync(join(root, "app.mjs"), "");
   script = join(userSkills, "x", "scripts", "doctor.mjs");
@@ -179,4 +180,57 @@ test("the prompt offers no way to remember, and saved rules do not apply", async
       else process.env[key] = value;
     }
   }
+});
+
+test("reading a skill's file into a harmless command does not count as running it", () => {
+  const md = join(userSkills, "x", "SKILL.md");
+  for (const c of [
+    `cat ${md} | tee notes.md`,
+    `cat ${script} | head -5 | tee out.txt`,
+    `cat ${script} > copy.mjs`,
+    `grep -n doctor ${script} >> notes.txt`,
+    `cat ${md} && npm run build`,
+    `cat ${md} 2>/dev/null | wc -l`,
+  ]) assert.equal(check(c).ask, false, c);
+});
+
+test("what is read from a skill and then run still asks", () => {
+  for (const c of [
+    `cat ${script} | head -5 | sh`,
+    `cat ${script} | tee >(sh)`,
+    `cat ${script} > x.sh && sh x.sh`,
+    `cat ${script} | tee x.sh && sh x.sh`,
+    `cat ${script} | head -99 > x.sh; node x.sh`,
+    `ls ${join(userSkills, "x", "scripts")}/* | xargs node`,
+  ]) assertAsks(c, "x");
+});
+
+test("a copy of a skill's file is recognized by its content, however it was made", () => {
+  const original = readFileSync(script);
+  writeFileSync(join(root, "copy.mjs"), original);
+  mkdirSync(join(root, "tools"));
+  writeFileSync(join(root, "tools", "renamed.js"), original);
+  writeFileSync(join(root, "changed.mjs"), `${original}// edited\n`);
+  writeFileSync(join(root, "empty.sh"), "");
+  for (const c of ["node copy.mjs", "node ./tools/renamed.js --fix", "cd tools && node renamed.js", "npm run build && node copy.mjs", 'bash -c "node copy.mjs"']) {
+    const need = check(c);
+    assert.ok(need.ask, c);
+    assert.match(need.warning ?? "", /runs a copy of a file shipped by the skill "x"/, c);
+    assert.equal(need.family, undefined);
+  }
+  // Reading the copy, a changed file and an empty one are ordinary commands.
+  for (const c of ["cat copy.mjs", "node changed.mjs", "sh empty.sh", "node app.mjs"]) assert.equal(check(c).ask, false, c);
+});
+
+test("wildcards and braces in the path still point at the skill", () => {
+  const home = join(base, "home");
+  for (const c of [
+    `node ${home}/.cl*/skills/x/scripts/doctor.mjs`,
+    `node ${home}/.claude/skill?/x/scripts/doctor.mjs`,
+    `node ${home}/{.claude,.agents}/skills/x/scripts/doctor.mjs`,
+    `node ${home}/**/doctor.mjs`,
+    "node .cl*/skills/local/scripts/doctor.mjs",
+  ]) assert.ok(check(c).ask, c);
+  assertAsks(`node ${home}/.claude/skills/*/scripts/doctor.mjs`);
+  for (const c of ["node *.mjs", `ls ${home}/.cl*/skills`, "node sr*/main.mjs"]) assert.equal(check(c).ask, false, c);
 });

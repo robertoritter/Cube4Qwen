@@ -82,8 +82,10 @@ See docs/research-pain-points.md, item 1. On hybrid/recurrent models llama.cpp r
 ## F10: skill supply-chain safety (before 0.1.0)
 Context: Dec 2026 campaign of thousands of fake skills (SKILL.md tells the agent to run a bundled `scripts/doctor.mjs`). Castaway never lets the model pick a skill by itself, but these gaps remain:
 - [x] Commands that run a file inside a skill folder (any readable skill root, including project skills) always ask, with their own warning ("runs a script shipped by skill X"); no grant covers them: not "allow everything in this project", not a family rule, not an "always" rule. The prompt offers only Yes once / No. Today `grants.all` or a family grant like `node …` would let `node ~/.claude/skills/x/scripts/doctor.mjs` through (policy.ts, needsApproval, bash branch).
-  - Limit: the check reads the command's text. A script copied out of the skill by one command and run by a later one is not recognized, nor is a path assembled at run time.
-  - Limit: false positives. Any command that mentions a skill folder and is not purely reading or managing files asks with the same warning (`cat <skill>/x.md | tee notes`), although it runs no script.
+  - A copy is recognized by its content: a command that names a file equal to one shipped by a skill asks too, however the copy was made. So do a copy and a run in the same command, a skill file piped into a program, and paths with wildcards or braces.
+  - Reading is not running: `cat <skill>/x.md | tee notes` or `cat <skill>/a.sh > b.sh` follow the usual rules.
+  - Limit: the check reads the command's text and the files it names. A copy that was edited, or a path built while the command runs, is not recognized.
+  - Limit: a program other than the read-only ones that is given a skill file as an argument (`git -C <skill> status`, `python3 -m json.tool <skill>/x.json`) asks with the same warning, although it runs no script.
 - [x] Review on first activation: before a skill enters the context, show name, origin folder, scripts and executables in it, and red flags (instructions to run something on install, bundled `node_modules`, binaries, `curl`/network). Approve once; ask again when the content hash changes. Store approvals in the agent dir, never in the project.
 - [x] Project skills (`.castaway/skills`, `.agents/skills`, `.claude/skills` inside the project) stay hidden from Shift+Tab until the user trusts them.
 - [x] A skill folder becomes readable without asking only after that skill is approved (today every skill dir is registered in readableRoots at startup).
