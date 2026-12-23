@@ -5,7 +5,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { projectRoot } from "../instructions/select.ts";
-import { readableRoots } from "../shared/readable.ts";
+import { readableRoots, skillRoots } from "../shared/readable.ts";
 import type { Need } from "./policy.ts";
 import { Grants, needsApproval } from "./policy.ts";
 import { loadRules, type ProjectRules, rulesPath, saveRules } from "./store.ts";
@@ -111,17 +111,17 @@ export default function permissions(pi: ExtensionAPI): void {
 
   pi.on("tool_call", async (event, ctx) => {
     const input = event.input as Record<string, unknown>;
-    if (!needsApproval(event.toolName, input, ctx.cwd, grants, [...readableRoots()]).ask) return undefined;
+    if (!needsApproval(event.toolName, input, ctx.cwd, grants, [...readableRoots()], [...skillRoots()]).ask) return undefined;
 
     if (!ctx.hasUI) {
-      const need = needsApproval(event.toolName, input, ctx.cwd, grants, [...readableRoots()]);
+      const need = needsApproval(event.toolName, input, ctx.cwd, grants, [...readableRoots()], [...skillRoots()]);
       // Non-interactive runs cannot ask. Allow only when the user opted in, and never outside the project.
       if (autoApprove && need.ask && need.kind !== "outside" && !need.warning) return undefined;
       return { block: true, reason: "Not allowed without approval in non-interactive mode (set CASTAWAY_AUTO_APPROVE=1)." };
     }
 
     const turn = queue.then(async () => {
-      const need = needsApproval(event.toolName, input, ctx.cwd, grants, [...readableRoots()]);
+      const need = needsApproval(event.toolName, input, ctx.cwd, grants, [...readableRoots()], [...skillRoots()]);
       if (!need.ask) return { allowed: true } as const;
       return ask(ctx, need, grants, remembered);
     });
@@ -154,7 +154,7 @@ export default function permissions(pi: ExtensionAPI): void {
           `Edits: ${grants.edits || grants.all ? "allowed" : "ask each time"}`,
           `Commands allowed: ${families.length > 0 ? families.join(", ") : "none"}`,
           saved,
-          "Read-only commands and test runs never ask. Downloads, installs and anything outside the project always ask.",
+          "Read-only commands and test runs never ask. Downloads, installs, scripts shipped by skills and anything outside the project always ask.",
         ].join("\n"),
         "info",
       );

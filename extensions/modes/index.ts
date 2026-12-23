@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { projectRoot } from "../instructions/select.ts";
-import { readableRoots } from "../shared/readable.ts";
+import { readableRoots, skillRoots } from "../shared/readable.ts";
 import { agentDir } from "../server/config.ts";
 import { loadServers, setModeModel } from "../server/servers.ts";
 import { allModes, hasPlan, type Mode, modeName, modeSection, nextMode, planBlocks } from "./modes.ts";
@@ -66,7 +66,10 @@ export default function modes(pi: ExtensionAPI): void {
   pi.on("session_start", (_event, ctx) => {
     const agentDir = process.env.CASTAWAY_AGENT_DIR ?? join(homedir(), ".castaway");
     const root = projectRoot(ctx.cwd, homedir());
-    const skills = findSkills(skillDirs(root, homedir(), agentDir, BUNDLED_SKILLS));
+    const dirs = skillDirs(root, homedir(), agentDir, BUNDLED_SKILLS);
+    const skills = findSkills(dirs);
+    // Pi's own project folder is included because CASTAWAY_SKILLS=1 lets Pi load it.
+    for (const dir of [...dirs, join(root, ".pi", "skills")]) skillRoots().add(dir);
     list = allModes(skills);
     // The model may read a skill's own files (templates, references) without asking.
     for (const skill of skills) readableRoots().add(skill.dir);

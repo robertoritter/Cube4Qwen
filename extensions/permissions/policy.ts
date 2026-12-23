@@ -2,7 +2,9 @@
 
 import { existsSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
-import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { basename, isAbsolute, join, resolve } from "node:path";
+import { realPath, within } from "../shared/paths.ts";
+import { expandHome, skillRunBy } from "./skill-scripts.ts";
 
 /** Commands that run without asking: read-only inspection, tests and type checks. */
 const SAFE: RegExp[] = [
@@ -130,26 +132,16 @@ export function downloadsOrInstalls(command: string): boolean {
   return DOWNLOADS.test(command);
 }
 
-function within(root: string, target: string): boolean {
-  const rel = relative(root, target);
-  return rel === "" || (!rel.startsWith(`..${sep}`) && rel !== ".." && !isAbsolute(rel));
-}
-
 /**
  * True when the path stays inside the project folder, following symlinks for the part
  * that already exists (a link inside the project may point outside it).
  */
 export function insideProject(root: string, path: string): boolean {
-  const realRoot = existsSync(root) ? realpathSync(root) : resolve(root);
+  const realRoot = realPath(root);
   const target = resolve(realRoot, path);
-  if (!within(realRoot, target)) return false;
-  let existing = target;
-  while (!existsSync(existing)) {
-    const parent = dirname(existing);
-    if (parent === existing) break;
-    existing = parent;
-  }
-  return within(realRoot, realpathSync(existing));
+  // The root itself may be reached through a symlink (/tmp and /var on macOS).
+  if (!within(realRoot, target) && !within(resolve(root), target)) return false;
+  return within(realRoot, realPath(target));
 }
 
 /**
@@ -248,6 +240,7 @@ export function needsApproval(
   root: string,
   grants: Grants,
   readable: readonly string[] = [],
+  skillRoots: readonly string[] = [],
 ): Need {
   const path = typeof input.path === "string" ? input.path : undefined;
 
@@ -272,6 +265,14 @@ export function needsApproval(
   if (toolName === "bash") {
     const raw = typeof input.command === "string" ? input.command.trim() : "";
     const command = stripCdIntoProject(raw, root);
+    const expanded = expandHome(raw);
+    const skill = skillRunBy(expanded, splitCommand(expanded), root, skillRoots);
+    if (skill !== undefined) {
+      // Checked before every grant, and without a family, so there is nothing to remember.
+      const warning = `This command runs a script shipped by ${skill ? `the skill "${skill}"` : "a skill"}.`;
+      const downloads = downloadsOrInstalls(command) ? " It also downloads or installs software." : "";
+      return { ask: true, kind: "command", title: `Run: ${raw}`, warning: warning + downloads };
+    }
     const copy = copyFromReadable(command, root, readable);
     if (copy) {
       if (grants.edits || grants.all) return { ask: false };

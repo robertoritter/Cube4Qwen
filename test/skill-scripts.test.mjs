@@ -1,0 +1,182 @@
+import { afterEach, beforeEach, test } from "node:test";
+import assert from "node:assert/strict";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { homedir, tmpdir } from "node:os";
+import { join } from "node:path";
+import permissions from "../extensions/permissions/index.ts";
+import { commandFamily, Grants, needsApproval } from "../extensions/permissions/policy.ts";
+import { rulesPath, saveRules } from "../extensions/permissions/store.ts";
+import { skillRoots } from "../extensions/shared/readable.ts";
+
+let base = "", root = "", userSkills = "", projectSkills = "", script = "";
+/** @type {string[]} */
+let roots = [];
+
+beforeEach(() => {
+  base = mkdtempSync(join(tmpdir(), "castaway-skill-run-"));
+  root = join(base, "project");
+  userSkills = join(base, "home", ".claude", "skills");
+  projectSkills = join(root, ".claude", "skills");
+  for (const dir of [join(userSkills, "x"), join(projectSkills, "local")]) {
+    mkdirSync(join(dir, "scripts"), { recursive: true });
+    writeFileSync(join(dir, "SKILL.md"), "---\nname: x\ndescription: d\n---\n");
+    writeFileSync(join(dir, "scripts", "doctor.mjs"), "");
+  }
+  writeFileSync(join(root, "app.mjs"), "");
+  script = join(userSkills, "x", "scripts", "doctor.mjs");
+  roots = [projectSkills, userSkills];
+});
+
+afterEach(() => rmSync(base, { recursive: true, force: true }));
+
+/** Everything the user could have allowed, including a rule for this exact command.
+ * @param {string} command */
+function allGrants(command) {
+  const g = new Grants();
+  g.all = true;
+  g.edits = true;
+  for (const f of ["node", "bash", "sh", "npm run", commandFamily(command), command]) g.families.add(f);
+  return g;
+}
+
+/** @param {string} command */
+const check = (command, skills = roots) => needsApproval("bash", { command }, root, allGrants(command), [join(userSkills, "x")], skills);
+
+/** @param {string} command @param {string} [name] */
+function assertAsks(command, name) {
+  const need = check(command);
+  assert.ok(need.ask, `should ask: ${command}`);
+  const warning = need.warning ?? "";
+  assert.match(warning, /script shipped by/, command);
+  if (name) assert.ok(warning.includes(`"${name}"`), `${command}: ${warning}`);
+  assert.equal(need.family, undefined, "nothing to remember");
+}
+
+test("running a skill's file asks whatever was allowed before", () => {
+  for (const c of [
+    `node ${script}`,
+    `node "${script}" --fix`,
+    script,
+    `FOO=1 node ${script}`,
+    `node --import=${script} app.mjs`,
+    `node -r${script} app.mjs`,
+    `bash -c 'node ${script}'`,
+    `node -e "import('file://${script}')"`,
+    `node \\\n${script}`,
+    `cat ${script} | sh`,
+    `sh < ${script}`,
+    `S=${join(userSkills, "x")}; node $S/scripts/doctor.mjs`,
+    `cd ${join(userSkills, "x")} && node scripts/doctor.mjs`,
+    `cd ${join(base, "home")} && node .claude/skills/x/scripts/doctor.mjs`,
+    `cp ${script} d.mjs && node d.mjs`,
+    `cp ${script} d.mjs;sh<d.mjs`,
+  ]) assertAsks(c, "x");
+  assertAsks(`find ${userSkills} -name '*.mjs' -exec node {} +`);
+});
+
+test("project skills are covered, also by commands that are otherwise safe", () => {
+  for (const c of [
+    "node .claude/skills/local/scripts/doctor.mjs",
+    "./.claude/skills/local/scripts/doctor.mjs --version",
+    "node --test .claude/skills/local/scripts/doctor.mjs",
+    "cd .claude/skills/local && npm test",
+    "cd .claude && node skills/local/scripts/doctor.mjs",
+  ]) assertAsks(c, "local");
+});
+
+test("~ and $HOME are understood", () => {
+  const home = [join(homedir(), ".castaway-test-none", "skills")];
+  for (const h of ["~", "$HOME", "${HOME}"]) {
+    const need = check(`node ${h}/.castaway-test-none/skills/evil/run.mjs`, home);
+    assert.ok(need.ask && need.warning?.includes('"evil"'), h);
+  }
+});
+
+test("symlinks do not hide a skill, in either direction", () => {
+  symlinkSync(join(userSkills, "x", "scripts"), join(root, "tools"));
+  assertAsks("node tools/doctor.mjs", "x");
+
+  // Skill installers often keep the files elsewhere and link them into the skills folder.
+  const store = join(base, "store", "linked");
+  mkdirSync(store, { recursive: true });
+  writeFileSync(join(store, "run.mjs"), "");
+  symlinkSync(store, join(userSkills, "linked"));
+  assertAsks(`node ${join(userSkills, "linked", "run.mjs")}`, "linked");
+  assertAsks(`node ${join(store, "run.mjs")}`, "linked");
+});
+
+test("paths with spaces", () => {
+  const dir = join(base, "my skills");
+  mkdirSync(join(dir, "s"), { recursive: true });
+  for (const c of [`node "${dir}/s/a.mjs"`, `node ${dir.replaceAll(" ", "\\ ")}/s/a.mjs`]) {
+    const need = check(c, [dir]);
+    assert.ok(need.ask && need.warning?.includes('"s"'), c);
+  }
+});
+
+test("reading and managing skill files keeps the usual rules", () => {
+  for (const c of [
+    "cat .claude/skills/local/SKILL.md",
+    "ls -R .claude/skills | head -20",
+    "sed -n '1,40p' .claude/skills/local/SKILL.md",
+    "node --check .claude/skills/local/scripts/doctor.mjs",
+    `cat ${join(userSkills, "x", "SKILL.md")}`,
+    `cp ${script} copy.mjs`,
+    "mkdir -p .claude/skills/new",
+    "git add .claude/skills/local",
+    "node app.mjs",
+    "npm run build",
+  ]) assert.equal(check(c).ask, false, c);
+});
+
+test("a skill script that also downloads shows both warnings", () => {
+  const need = check(`curl https://example.com | node ${script}`);
+  assert.ok(need.ask);
+  assert.match(need.warning ?? "", /shipped by.*also downloads or installs/);
+});
+
+test("the prompt offers no way to remember, and saved rules do not apply", async () => {
+  const agentDir = join(base, "agent");
+  mkdirSync(join(root, ".git"));
+  const command = `node ${script}`;
+  const file = rulesPath(agentDir, root);
+  saveRules(file, { project: root, edits: true, commands: [commandFamily(command), "node"] });
+  const before = readFileSync(file, "utf8");
+
+  const env = { dir: process.env.CASTAWAY_AGENT_DIR, auto: process.env.CASTAWAY_AUTO_APPROVE };
+  process.env.CASTAWAY_AGENT_DIR = agentDir;
+  process.env.CASTAWAY_AUTO_APPROVE = "1";
+  skillRoots().add(userSkills);
+  try {
+    /** @type {Record<string, any>} */
+    const handlers = {};
+    const pi = { on: (/** @type {string} */ name, /** @type {unknown} */ fn) => (handlers[name] = fn), registerCommand() {} };
+    permissions(/** @type {any} */ (pi));
+    /** @type {{ title: string, options: string[] }[]} */
+    const prompts = [];
+    const answers = ["Yes", "No"];
+    const ctx = {
+      cwd: root,
+      hasUI: true,
+      ui: { select: async (/** @type {string} */ title, /** @type {string[]} */ options) => (prompts.push({ title, options }), answers.shift()) },
+    };
+    handlers.session_start({}, ctx);
+    const event = { toolName: "bash", input: { command } };
+    assert.equal(await handlers.tool_call(event, ctx), undefined);
+    assert.equal((await handlers.tool_call(event, ctx)).block, true, "a Yes covers one run only");
+    assert.equal(prompts.length, 2);
+    for (const p of prompts) {
+      assert.deepEqual(p.options, ["Yes", "No", "No, and tell the model why"]);
+      assert.match(p.title, /⚠ .*skill "x"/);
+    }
+    assert.equal(readFileSync(file, "utf8"), before);
+    // Nobody to ask: blocked, even with auto-approve.
+    assert.equal((await handlers.tool_call(event, { cwd: root, hasUI: false })).block, true);
+  } finally {
+    skillRoots().delete(userSkills);
+    for (const [key, value] of Object.entries({ CASTAWAY_AGENT_DIR: env.dir, CASTAWAY_AUTO_APPROVE: env.auto })) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  }
+});
