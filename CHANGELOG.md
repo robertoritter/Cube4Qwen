@@ -2,7 +2,7 @@
 
 ## 0.1.0
 
-Everything since 0.0.3. Version 0.0.4 was prepared but never published; its changes are here.
+Everything since 0.0.3. Version 0.0.4, published by hand on the same day, has the same code; 0.1.0 adds the README update, this changelog and the release workflow.
 
 ### Renamed from Cube4Qwen
 
