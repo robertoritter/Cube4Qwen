@@ -16,7 +16,7 @@ Before 0.0.3, Castaway was called Cube4Qwen. Settings in `~/.cube4qwen` are move
 - **`/undo` for a whole request.** Before each request the project folder is snapshotted in a separate git repository (your `.git` is never touched). `/undo` puts back everything the last request changed, including changes made by shell commands.
 - **Modes.** Shift+Tab cycles normal, plan and your skills. Plan mode only reads and proposes, then offers to execute; the approved steps stay pinned above the input and are ticked as the model works, even if the conversation is compacted. Any [Agent Skill](https://agentskills.io) can be a mode, loaded only when you pick it. Bundled: `translate` (with a project glossary), `slides` (one HTML file) and `summarize`.
 - **Cache-friendly.** Nothing earlier in the conversation is rewritten, so hybrid models such as Qwen keep their prompt cache. A warning shows when a turn misses it.
-- **Fewer wasted steps.** The model is told which commands exist (`python3`, not `python`; BSD tools on macOS). Failed edits show the closest text with line numbers. A third identical tool call in a row is stopped.
+- **Fewer wasted steps.** The model is told which commands exist (`python3`, not `python`; BSD tools on macOS). Failed edits show the closest text with line numbers. Tool calls with almost-valid arguments (a trailing comma, `file_path` instead of `path`) are repaired instead of bounced back. A third identical tool call in a row is stopped.
 - **Several servers.** Add more model servers with `/setup`, switch with `/server`, and let a mode use its own model (`/mode model`), such as a faster model for debugging.
 - **Speed at a glance.** The footer shows the last turn's writing speed (tok/s) and how long the server took to read the prompt.
 - **Quiet by default.** Reasoning is collapsed (Ctrl+T shows it). No network access at startup.
@@ -68,7 +68,7 @@ The first time you pick a skill that did not come with Castaway, it shows where 
 | `CASTAWAY_AUTO_APPROVE=1` | Non-interactive runs may edit and run commands inside the project |
 | `CASTAWAY_ALL_CONTEXT=1` | Send every instruction file Pi finds, not only the selected ones |
 | `CASTAWAY_FULL_TOOLS=1` | Keep Pi's full tool descriptions |
-| `CASTAWAY_NO_REPAIR=1` | Turn off edit and write repairs |
+| `CASTAWAY_NO_REPAIR=1` | Turn off edit, write and tool-call repairs |
 | `CASTAWAY_ALLOW_DOWNLOADS=1` | Let Pi use the network at startup |
 | `CASTAWAY_SKILLS=1` | Let Pi advertise skills to the model on its own |
 | `CASTAWAY_DUMP_REQUEST=<file>` | Write each request to a file, for debugging |
@@ -106,7 +106,7 @@ Antes da versão 0.0.3, o Castaway se chamava Cube4Qwen. As configurações em `
 - **`/undo` do pedido inteiro.** Antes de cada pedido, a pasta do projeto é guardada num repositório git separado (o seu `.git` nunca é tocado). O `/undo` desfaz tudo o que o último pedido mudou, inclusive mudanças feitas por comandos.
 - **Modos.** Shift+Tab alterna entre normal, plan e as suas skills. O plan só lê e propõe, e depois oferece executar; os passos aprovados ficam fixos acima do campo de texto e são marcados conforme o modelo avança, mesmo se a conversa for compactada. Qualquer [Agent Skill](https://agentskills.io) pode ser um modo, carregado só quando você o escolhe. Já vêm junto: `translate` (com glossário do projeto), `slides` (um arquivo HTML) e `summarize`.
 - **Amigo do cache.** Nada do começo da conversa é reescrito, então modelos híbridos como o Qwen mantêm o cache do prompt. Um aviso aparece quando um turno perde o cache.
-- **Menos passos desperdiçados.** O modelo sabe quais comandos existem (`python3`, não `python`; ferramentas BSD no macOS). Edições que falham mostram o trecho mais parecido com os números das linhas. A terceira chamada idêntica seguida é interrompida.
+- **Menos passos desperdiçados.** O modelo sabe quais comandos existem (`python3`, não `python`; ferramentas BSD no macOS). Edições que falham mostram o trecho mais parecido com os números das linhas. Chamadas de ferramenta com argumentos quase válidos (vírgula sobrando, `file_path` no lugar de `path`) são consertadas em vez de devolvidas. A terceira chamada idêntica seguida é interrompida.
 - **Vários servidores.** Adicione mais servidores de modelos com `/setup`, troque com `/server`, e deixe um modo usar o próprio modelo (`/mode model`), como um modelo mais rápido para depuração.
 - **Velocidade à vista.** O rodapé mostra a velocidade de escrita do último turno (tok/s) e quanto tempo o servidor levou para ler o prompt.
 - **Silencioso por padrão.** O raciocínio fica recolhido (Ctrl+T mostra). Nenhum acesso à rede na inicialização.
@@ -158,7 +158,7 @@ Na primeira vez que você escolhe uma skill que não veio com o Castaway, ele mo
 | `CASTAWAY_AUTO_APPROVE=1` | Execuções não interativas podem editar e rodar comandos dentro do projeto |
 | `CASTAWAY_ALL_CONTEXT=1` | Envia todos os arquivos de instrução que o Pi encontrar |
 | `CASTAWAY_FULL_TOOLS=1` | Mantém as descrições completas das ferramentas do Pi |
-| `CASTAWAY_NO_REPAIR=1` | Desliga os consertos de edição e escrita |
+| `CASTAWAY_NO_REPAIR=1` | Desliga os consertos de edição, escrita e chamadas de ferramenta |
 | `CASTAWAY_ALLOW_DOWNLOADS=1` | Deixa o Pi usar a rede na inicialização |
 | `CASTAWAY_SKILLS=1` | Deixa o Pi anunciar as skills ao modelo por conta própria |
 | `CASTAWAY_DUMP_REQUEST=<arquivo>` | Grava cada requisição num arquivo, para depuração |

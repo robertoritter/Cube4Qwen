@@ -29,6 +29,7 @@ import {
   serverOfProvider,
   type ServersFile,
 } from "./servers.ts";
+import { repairCount } from "../shared/repairs.ts";
 import { packageVersion } from "../shared/version.ts";
 
 type Status =
@@ -292,7 +293,9 @@ export default async function server(pi: ExtensionAPI): Promise<void> {
       const names = Object.keys(file.servers);
       const body = names.length > 0 ? names.map(statusText).join("\n") : "Not configured. Run /setup.";
       const anyError = names.some((n) => statuses.get(n)?.state !== "ready");
-      ctx.ui.notify(`Castaway ${packageVersion()}\n${body}`, anyError ? "warning" : "info");
+      const repairs = repairCount();
+      const repaired = repairs > 0 ? `\nTool calls repaired in this session: ${repairs}` : "";
+      ctx.ui.notify(`Castaway ${packageVersion()}\n${body}${repaired}`, anyError ? "warning" : "info");
     },
   });
 }
