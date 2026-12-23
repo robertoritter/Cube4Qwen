@@ -2,3 +2,4 @@ node_modules/
 .castaway/
 *.log
 .debug/
+*.tgz
