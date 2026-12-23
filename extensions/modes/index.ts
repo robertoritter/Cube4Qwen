@@ -6,11 +6,12 @@ import { homedir } from "node:os";
 import { Type } from "typebox";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
+import type { ExtensionAPI, ExtensionContext, BeforeAgentStartEvent } from "@earendil-works/pi-coding-agent";
 import { projectRoot } from "../instructions/select.ts";
 import { readableRoots, skillRoots } from "../shared/readable.ts";
 import { agentDir } from "../server/config.ts";
 import { loadServers, setModeModel } from "../server/servers.ts";
+import { looksLarge } from "./large.ts";
 import { allModes, hasPlan, type Mode, modeName, modeSection, nextMode, planBlocks } from "./modes.ts";
 import { inspectSkill, reviewText } from "./review.ts";
 import { findSkills, isProjectSkill, parseSkill, type Skill, skillDirs } from "./skills.ts";
@@ -181,7 +182,24 @@ export default function modes(pi: ExtensionAPI): void {
     ctx.ui.setWidget("plan", plan && plan.length > 0 ? planWidget(plan) : undefined);
   }
 
+  // Plan suggested for big requests: asked once per request, before any edit.
+  let suggestPlan = process.env.CASTAWAY_NO_PLAN_SUGGESTION !== "1";
+  const PLAN_FIRST = "Plan first";
+  const NO_PLAN = "Go ahead without a plan";
+  const NEVER = "Do not suggest this again in this session";
+
   pi.on("before_agent_start", (event, ctx) => {
+    const large = suggestPlan && ctx.hasUI && current.kind === "normal" && !plan && event.messageType === "user" && looksLarge(event.prompt);
+    if (!large) return sections(event, ctx);
+    return (async () => {
+      const answer = await ctx.ui.select("This looks like a large request. Plan it before changing files?", [PLAN_FIRST, NO_PLAN, NEVER]);
+      if (answer === PLAN_FIRST) await switchTo({ kind: "plan" }, ctx);
+      else if (answer === NEVER) suggestPlan = false;
+      return sections(event, ctx);
+    })();
+  });
+
+  function sections(event: BeforeAgentStartEvent, ctx: ExtensionContext): undefined {
     const text = modeSection(current);
     if (text) event.systemPromptOptions.sections.mode = text;
     else delete event.systemPromptOptions.sections.mode;
@@ -193,7 +211,7 @@ export default function modes(pi: ExtensionAPI): void {
     if (plan) event.systemPromptOptions.sections.plan = planSection(plan);
     else delete event.systemPromptOptions.sections.plan;
     return undefined;
-  });
+  }
 
   pi.on("message_end", (event, ctx) => {
     if (!plan) return undefined;

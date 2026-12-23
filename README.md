@@ -78,6 +78,7 @@ The first time you pick a skill that did not come with Castaway, it shows where 
 | `CASTAWAY_NO_CHECKS=1` | Do not run the project's checks after edits |
 | `CASTAWAY_NO_READ_FIRST=1` | Do not require a read before an edit |
 | `CASTAWAY_NO_TRIM=1` | Send long command output to the model untrimmed |
+| `CASTAWAY_NO_PLAN_SUGGESTION=1` | Do not suggest plan mode for large requests |
 | `CASTAWAY_NO_PROFILE=1`, `CASTAWAY_NO_MAP=1` | Leave the project profile or the project map out of the prompt |
 | `CASTAWAY_CHECK_TIMEOUT` | Time limit of each check command, in seconds (default 180) |
 | `CASTAWAY_ALLOW_DOWNLOADS=1` | Let Pi use the network at startup |

@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { allModes, hasPlan, modeName, modeSection, nextMode, planBlocks } from "../extensions/modes/modes.ts";
 import { findSkills, parseSkill } from "../extensions/modes/skills.ts";
+import { looksLarge } from "../extensions/modes/large.ts";
 
 test("frontmatter: plain, quoted and folded values", () => {
   const a = parseSkill("---\nname: slides\ndescription: \"Make HTML slides\"\n---\n# Slides\nDo it.\n");
@@ -109,4 +110,22 @@ test("plan text: bold and code marks removed, power operator kept", () => {
 
 test("plan text: bold around inline code", () => {
   assert.equal(plainText("**Novo arquivo `rotas/csv_export.py`**: função `a ** b`"), "Novo arquivo rotas/csv_export.py: função a ** b");
+});
+
+test("large requests: many files, several steps or stages, long text, project-wide scope", () => {
+  for (const text of [
+    "Do this:\n1. add the model\n2. add the route\n3. add the tests\n4. update the docs",
+    "Update soma.py, rotas/csv_export.py, test_soma.py and docs/uso.md to use the new name.",
+    "Crie o modelo, depois a rota, em seguida os testes e por fim a documentação.",
+    "Refatore o projeto inteiro para separar as rotas da lógica de negócio, mantendo os testes passando e sem mudar a API pública.",
+    "x ".repeat(400),
+  ]) assert.equal(looksLarge(text), true, text.slice(0, 60));
+  for (const text of [
+    "fix the typo in README.md",
+    "Adicione um comentário na primeira linha de soma.py.",
+    "refactor soma()",
+    "/mode plan",
+    "!ls -la a.py b.py c.py d.py",
+    "Why does test_soma.py fail? Then tell me what to change.",
+  ]) assert.equal(looksLarge(text), false, text);
 });

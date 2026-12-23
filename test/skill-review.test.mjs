@@ -198,7 +198,7 @@ function session() {
     await commands.mode("normal", ctx);
     return seen.join("\n");
   };
-  return { project, agent, dir, ctx, commands, shortcuts, state, select, notes, prompts, section, evilPrompts, userPrompts, cycle };
+  return { handlers, project, agent, dir, ctx, commands, shortcuts, state, select, notes, prompts, section, evilPrompts, userPrompts, cycle };
 }
 
 /** @param {() => Promise<void>} run */
@@ -374,4 +374,35 @@ test("a skill named like a bundled one replaces it only after approval", () =>
     assert.match(t.section() ?? "", /Shadow slides text/);
     await t.commands.mode("normal", t.ctx);
     assert.match(await t.cycle(), /Shadow slides text/);
+  }));
+
+test("a large request gets a plan-mode suggestion, once, and only in normal mode", () =>
+  withAgentDir(async () => {
+    const s = session();
+    const ask = async (/** @type {string} */ prompt) => {
+      const event = { messageType: "user", prompt, systemPromptOptions: { sections: /** @type {Record<string, string>} */ ({}) } };
+      await s.handlers.before_agent_start(event, s.ctx);
+      return event.systemPromptOptions.sections.mode;
+    };
+    const big = "Refactor the whole project to use async I/O: update every module, adjust the tests and the docs, and keep the public API stable for callers.";
+    const planPrompts = () => s.prompts.filter((p) => /large request/.test(p.title));
+
+    assert.equal(await ask("fix the typo in README.md"), undefined);
+    assert.equal(planPrompts().length, 0);
+
+    s.select[""] = "Go ahead without a plan";
+    assert.equal(await ask(big), undefined);
+    assert.deepEqual(planPrompts()[0]?.options, ["Plan first", "Go ahead without a plan", "Do not suggest this again in this session"]);
+
+    s.select[""] = "Plan first";
+    assert.match((await ask(big)) ?? "", /plan/i);
+    // Already in plan mode: no question.
+    await ask(big);
+    assert.equal(planPrompts().length, 2);
+
+    await s.commands.mode("normal", s.ctx);
+    s.select[""] = "Do not suggest this again in this session";
+    await ask(big);
+    await ask(big);
+    assert.equal(planPrompts().length, 3);
   }));
