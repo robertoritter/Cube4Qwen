@@ -96,18 +96,6 @@ export function detectChecks(root: string): Check[] {
   return checks.sort((a, b) => order[a.kind] - order[b.kind]);
 }
 
-const MAX_LINES = 40;
-const MAX_CHARS = 3000;
-
-/** The end of a command's output, where test runners and compilers put the failures. */
-export function tail(output: string): string {
-  const lines = output.replace(/\r/g, "").trimEnd().split("\n");
-  let kept = lines.slice(-MAX_LINES).join("\n");
-  if (kept.length > MAX_CHARS) kept = kept.slice(-MAX_CHARS);
-  const cut = lines.length > MAX_LINES || kept.length < output.trimEnd().length;
-  return cut ? `…\n${kept}` : kept;
-}
-
 /** True when the model's own command ran this check and its exit code can be trusted. */
 export function ranCheck(command: string, check: string): boolean {
   if (command.includes("|")) return false; // a pipe hides the exit code

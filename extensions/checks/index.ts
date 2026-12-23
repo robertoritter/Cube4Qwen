@@ -10,7 +10,8 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { projectRoot } from "../instructions/select.ts";
-import { type Check, detectChecks, ranCheck, tail } from "./detect.ts";
+import { trimOutput } from "../output-trim/trim.ts";
+import { type Check, detectChecks, ranCheck } from "./detect.ts";
 import { allowedChecks, checksPath, saveAllowedChecks } from "./store.ts";
 
 /** How many times one request is sent back to the model with failing checks. */
@@ -116,7 +117,7 @@ export default function checks(pi: ExtensionAPI): void {
   const report = (outcomes: Outcome[]): string =>
     outcomes
       .filter((o) => o.status === "failed")
-      .map((o) => `$ ${o.command} (exit ${o.code})\n${tail(o.output)}`)
+      .map((o) => `$ ${o.command} (exit ${o.code})\n${trimOutput(o.output, true)?.text ?? o.output.trimEnd()}`)
       .join("\n\n");
 
   pi.on("agent_end", async (event, ctx) => {

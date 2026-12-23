@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import checks from "../extensions/checks/index.ts";
-import { detectChecks, ranCheck, tail } from "../extensions/checks/detect.ts";
+import { detectChecks, ranCheck } from "../extensions/checks/detect.ts";
 import { checksPath } from "../extensions/checks/store.ts";
 
 let dir = "";
@@ -61,14 +61,6 @@ test("checks of Go, Rust and Makefile projects, and none for an unknown folder",
   assert.deepEqual(commands(), ["cargo test"]);
   put("go.mod", "module x\n");
   assert.deepEqual(commands(), ["go vet ./...", "go test ./..."]);
-});
-
-test("the end of long output is kept", () => {
-  assert.equal(tail("a\nb\n"), "a\nb");
-  const long = Array.from({ length: 100 }, (_, i) => `line ${i}`).join("\n");
-  const kept = tail(long);
-  assert.ok(kept.startsWith("…\nline 60\n") && kept.endsWith("line 99"));
-  assert.ok(tail("x".repeat(10000)).length < 3100);
 });
 
 test("a check the model ran itself is recognized, unless a pipe hides its exit code", () => {
