@@ -10,7 +10,7 @@ Before 0.0.3, Castaway was called Cube4Qwen. Settings in `~/.cube4qwen` are move
 
 ## What it does
 
-- **Small fixed context.** About 1.4k tokens before your first message (Pi's default is about 2.7k): a compact system prompt and shorter tool descriptions.
+- **Small fixed context.** About 1.4k tokens before your first message (Pi's default is about 2.7k): about 1.05k for a compact system prompt and shorter tool descriptions, plus 0.3k to 0.4k for the project profile and map. Measured on llama.cpp with Qwen4, on a small and a medium project. Your own instruction files come on top.
 - **Condensed instructions.** Your `AGENTS.md` or `CLAUDE.md` (any letter case) is condensed once by your own model, you review the result, and only the approved version is sent.
 - **Asks before acting.** Edits, new files and commands ask first. Read-only commands and test runs never ask. Downloads, installs, scripts shipped by a skill and anything outside the project always ask. "Allow all edits" and "allow this kind of command" last for the session, or for good in this project (kept in your settings folder, never in the project, so a downloaded repository cannot pre-approve itself).
 - **Done only after checks.** When the model finishes a request in which it edited files, Castaway runs the project's own checks (type check, tests, lint, found in `package.json`, Python tests, `go.mod`, `Cargo.toml` or a `Makefile`). If one fails, the model gets the output and has to fix it or explain why. It asks before running them the first time.
@@ -26,6 +26,15 @@ Before 0.0.3, Castaway was called Cube4Qwen. Settings in `~/.cube4qwen` are move
 - **Images.** On a server that takes them (llama.cpp with `--mmproj`), an image pasted with Ctrl+V or dragged into the terminal is sent as an image, not as a path, and shows in the input box as `[image 1]`; delete the marker and the image is not sent. Text inside an image is treated as content, not as instructions.
 - **Speed at a glance.** The footer shows the last turn's writing speed (tok/s) and how long the server took to read the prompt.
 - **Quiet by default.** Reasoning is collapsed (Ctrl+T shows it). No network access at startup.
+
+## Tested with
+
+| Machine | Server | Model | Speed |
+|---|---|---|---|
+| MacBook Pro M5 Pro, 48 GB | llama.cpp | Qwen4-35B-A3B UD-Q4_K_XL | about 58 tok/s |
+| ASUS ROG Zephyrus G14 (RTX 4060, 8 GB) | llama.cpp | Qwen4-35B-A3B | about 47 tok/s |
+
+Ollama and LM Studio are supported from their documentation and checked with test servers only, not yet on a real one.
 
 ## Requirements
 
@@ -120,16 +129,31 @@ Antes da versão 0.0.3, o Castaway se chamava Cube4Qwen. As configurações em `
 
 ### O que ele faz
 
-- **Contexto fixo pequeno.** Cerca de 1,4 mil tokens antes da sua primeira mensagem (o padrão do Pi é cerca de 2,7 mil): prompt de sistema compacto e descrições de ferramentas mais curtas.
+- **Contexto fixo pequeno.** Cerca de 1,4 mil tokens antes da sua primeira mensagem (o padrão do Pi é cerca de 2,7 mil): cerca de 1,05 mil do prompt de sistema compacto e das descrições de ferramentas mais curtas, mais 0,3 a 0,4 mil do perfil e do mapa do projeto. Medido no llama.cpp com o Qwen4, num projeto pequeno e num médio. Os seus arquivos de instrução entram por cima disso.
 - **Instruções condensadas.** Seu `AGENTS.md` ou `CLAUDE.md` (com qualquer combinação de maiúsculas) é condensado uma vez pelo seu próprio modelo, você revisa o resultado, e só a versão aprovada é enviada.
 - **Pergunta antes de agir.** Edições, arquivos novos e comandos perguntam antes. Comandos de leitura e testes nunca perguntam. Downloads, instalações, scripts que vêm com uma skill e qualquer coisa fora do projeto sempre perguntam. "Liberar todas as edições" e "liberar este tipo de comando" valem para a sessão, ou para sempre neste projeto (guardado na sua pasta de configuração, nunca no projeto, para que um repositório baixado não possa se pré-aprovar).
+- **Pronto só depois dos checks.** Quando o modelo termina um pedido em que editou arquivos, o Castaway roda os checks do próprio projeto (verificação de tipos, testes, lint, achados em `package.json`, testes Python, `go.mod`, `Cargo.toml` ou `Makefile`). Se algum falha, o modelo recebe a saída e tem que corrigir ou explicar. Pergunta antes de rodar pela primeira vez.
+- **Ler antes de editar, de verdade.** Editar ou sobrescrever um arquivo que o modelo não leu nesta sessão, ou que mudou desde a leitura, é recusado até ele ler o arquivo.
+- **Saída longa, cortada.** Uma execução longa de testes ou build chega ao modelo como as primeiras falhas e o resumo; a saída completa fica num arquivo que ele pode ler se precisar.
+- **Conhece o projeto.** O modelo recebe o tipo do projeto e os comandos reais (instalar, testar, verificar tipos, rodar) e um mapa curto de arquivos e símbolos principais, calculado uma vez por sessão para o cache do servidor se manter.
+- **Mantém o modelo andando.** Raciocínio que anda em círculos é interrompido e o modelo é chamado a decidir. Uma chamada de ferramenta escrita como texto é executada, e uma resposta que só anuncia uma ação ("agora vou rodar os testes") volta para ser cumprida.
 - **`/undo` do pedido inteiro.** Antes de cada pedido, a pasta do projeto é guardada num repositório git separado (o seu `.git` nunca é tocado). O `/undo` desfaz tudo o que o último pedido mudou, inclusive mudanças feitas por comandos.
-- **Modos.** Shift+Tab alterna entre normal, plan e as suas skills. O plan só lê e propõe, e depois oferece executar; os passos aprovados ficam fixos acima do campo de texto e são marcados conforme o modelo avança, mesmo se a conversa for compactada. Qualquer [Agent Skill](https://agentskills.io) pode ser um modo, carregado só quando você o escolhe. Já vêm junto: `translate` (com glossário do projeto), `slides` (um arquivo HTML) e `summarize`.
+- **Modos.** Shift+Tab alterna entre normal, plan e as suas skills. O plan só lê e propõe, e depois oferece executar; os passos aprovados ficam fixos acima do campo de texto e são marcados conforme o modelo avança, mesmo se a conversa for compactada. Qualquer [Agent Skill](https://agentskills.io) pode ser um modo, carregado só quando você o escolhe. Já vêm junto: `translate` (com glossário do projeto), `slides` (um arquivo HTML), `summarize`, `spec` (entrevista você antes de planejar), `debug` (reproduzir, isolar, uma hipótese por vez) e `review` (achados por severidade).
 - **Amigo do cache.** Nada do começo da conversa é reescrito, então modelos híbridos como o Qwen mantêm o cache do prompt. Um aviso aparece quando um turno perde o cache.
 - **Menos passos desperdiçados.** O modelo sabe quais comandos existem (`python3`, não `python`; ferramentas BSD no macOS). Edições que falham mostram o trecho mais parecido com os números das linhas. Chamadas de ferramenta com argumentos quase válidos (vírgula sobrando, `file_path` no lugar de `path`) são consertadas em vez de devolvidas. Os resultados de edição e escrita dizem o que mudou de fato, e uma resposta que afirma uma mudança que não aconteceu é sinalizada. A terceira chamada idêntica seguida é interrompida.
 - **Vários servidores.** Adicione mais servidores de modelos com `/setup`, troque com `/server`, e deixe um modo usar o próprio modelo (`/mode model`), como um modelo mais rápido para depuração.
+- **Imagens.** Num servidor que as aceita (llama.cpp com `--mmproj`), uma imagem colada com Ctrl+V ou arrastada para o terminal é enviada como imagem, não como caminho, e aparece no campo de texto como `[image 1]`; apague a marca e a imagem não é enviada. Texto dentro de uma imagem é tratado como conteúdo, não como instrução.
 - **Velocidade à vista.** O rodapé mostra a velocidade de escrita do último turno (tok/s) e quanto tempo o servidor levou para ler o prompt.
 - **Silencioso por padrão.** O raciocínio fica recolhido (Ctrl+T mostra). Nenhum acesso à rede na inicialização.
+
+### Testado com
+
+| Máquina | Servidor | Modelo | Velocidade |
+|---|---|---|---|
+| MacBook Pro M5 Pro, 48 GB | llama.cpp | Qwen4-35B-A3B UD-Q4_K_XL | cerca de 58 tok/s |
+| ASUS ROG Zephyrus G14 (RTX 4060, 8 GB) | llama.cpp | Qwen4-35B-A3B | cerca de 47 tok/s |
+
+Ollama e LM Studio são suportados a partir da documentação deles e conferidos só com servidores de teste, ainda não num servidor real.
 
 ### Requisitos
 
@@ -148,13 +172,15 @@ Na primeira vez, ele pede o endereço do servidor e, se o servidor tiver, a chav
 
 ### Uso
 
-Abra numa pasta de projeto e peça o que precisa.
+Abra numa pasta de projeto e peça o que precisa. As telas e mensagens do Castaway estão em inglês.
 
 | Tecla ou comando | O que faz |
 |---|---|
 | Shift+Tab | Próximo modo: normal, plan, skills |
 | `/mode` | Escolher um modo numa lista |
 | `/undo` | Desfazer tudo o que o último pedido mudou |
+| `/map` | Mostrar o mapa do projeto que o modelo vê, e atualizá-lo |
+| `/checks` | Rodar os checks do projeto agora; `off` e `on` param e retomam a execução depois de edições |
 | `/server` | Trocar de servidor de modelos, adicionar um, ou `remove <nome>` |
 | `/plan` | O plano em execução; `clear` descarta |
 | `/mode model` | Usar o modelo atual sempre que este modo for escolhido; `model clear` desfaz |
@@ -176,9 +202,21 @@ Na primeira vez que você escolhe uma skill que não veio com o Castaway, ele mo
 | `CASTAWAY_API_KEY` | Chave de API do servidor; vale mais que a chave guardada |
 | `CASTAWAY_HOME` | Pasta de configuração (padrão `~/.castaway`) |
 | `CASTAWAY_AUTO_APPROVE=1` | Execuções não interativas podem editar e rodar comandos dentro do projeto |
-| `CASTAWAY_ALL_CONTEXT=1` | Envia todos os arquivos de instrução que o Pi encontrar |
+| `CASTAWAY_ALL_CONTEXT=1` | Envia todos os arquivos de instrução que o Pi encontrar, não só os selecionados |
 | `CASTAWAY_FULL_TOOLS=1` | Mantém as descrições completas das ferramentas do Pi |
 | `CASTAWAY_NO_REPAIR=1` | Desliga os consertos de edição, escrita e chamadas de ferramenta |
+| `CASTAWAY_NO_CHECKS=1` | Não roda os checks do projeto depois de edições |
+| `CASTAWAY_NO_READ_FIRST=1` | Não exige leitura antes de uma edição |
+| `CASTAWAY_NO_TRIM=1` | Envia a saída longa de comandos ao modelo sem cortar |
+| `CASTAWAY_NO_MID_SYSTEM=1` | Reescreve a primeira mensagem de sistema quando uma seção do prompt muda, em vez de acrescentar a atualização no fim |
+| `CASTAWAY_NO_SAMPLING=1` | Não envia valores de amostragem; valem os padrões do servidor |
+| `CASTAWAY_NO_WATCHDOG=1` | Não interrompe raciocínio que se repete |
+| `CASTAWAY_NO_IMAGE_ATTACH=1` | Deixa caminhos de imagem na mensagem como texto, sem anexar a imagem |
+| `CASTAWAY_NO_IMAGE_MARKERS=1` | Mantém o campo de texto do Pi: a imagem aparece como caminho até o envio |
+| `CASTAWAY_NO_FOLLOW_THROUGH=1` | Não pede ao modelo que cumpra o que anunciou e não fez |
+| `CASTAWAY_NO_PLAN_SUGGESTION=1` | Não sugere o modo plan para pedidos grandes |
+| `CASTAWAY_NO_PROFILE=1`, `CASTAWAY_NO_MAP=1` | Deixa o perfil ou o mapa do projeto fora do prompt |
+| `CASTAWAY_CHECK_TIMEOUT` | Tempo limite de cada comando de check, em segundos (padrão 180) |
 | `CASTAWAY_ALLOW_DOWNLOADS=1` | Deixa o Pi usar a rede na inicialização |
 | `CASTAWAY_SKILLS=1` | Deixa o Pi anunciar as skills ao modelo por conta própria |
 | `CASTAWAY_DUMP_REQUEST=<arquivo>` | Grava cada requisição num arquivo, para depuração |
