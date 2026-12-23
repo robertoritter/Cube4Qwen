@@ -67,6 +67,74 @@ export async function fetchContextSize(baseUrl: string, apiKey?: string): Promis
   }
 }
 
+async function getJson(url: string, apiKey?: string): Promise<unknown> {
+  try {
+    const res = await request(url, { headers: headers(apiKey) });
+    return res.ok ? await res.json() : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
+
+export interface ServerFacts {
+  /** The context the model is running with; undefined when the server does not say. */
+  contextWindow: number | undefined;
+  /** The model takes images. */
+  vision: boolean;
+}
+
+/**
+ * Context size and image support, asked the way each server reports them:
+ * - llama.cpp: GET /props (n_ctx; modalities.vision is true when started with --mmproj);
+ * - Ollama: GET /api/ps, context_length of the running model (nothing until it is loaded);
+ * - LM Studio: GET /api/v1/models, loaded_instances[].config.context_length and capabilities.vision.
+ * Other servers report neither.
+ */
+export async function fetchServerFacts(baseUrl: string, type: string, model: string, apiKey?: string): Promise<ServerFacts> {
+  const root = serverRoot(baseUrl);
+  const size = (n: unknown): number | undefined => (typeof n === "number" && n > 0 ? n : undefined);
+  if (type === "llamacpp") {
+    const props = await getJson(`${root}/props`, apiKey);
+    if (!isRecord(props)) return { contextWindow: undefined, vision: false };
+    const settings = isRecord(props.default_generation_settings) ? props.default_generation_settings : {};
+    const vision = isRecord(props.modalities) && props.modalities.vision === true;
+    return { contextWindow: size(settings.n_ctx ?? props.n_ctx), vision };
+  }
+  if (type === "ollama") {
+    const ps = await getJson(`${root}/api/ps`, apiKey);
+    const running = isRecord(ps) && Array.isArray(ps.models) ? ps.models.filter(isRecord) : [];
+    const entry = running.find((m) => m.name === model || m.model === model);
+    return { contextWindow: size(entry?.context_length), vision: false };
+  }
+  if (type === "lmstudio") {
+    const body = await getJson(`${root}/api/v1/models`, apiKey);
+    const list = isRecord(body) ? (Array.isArray(body.models) ? body.models : Array.isArray(body.data) ? body.data : []) : [];
+    const entry = list.filter(isRecord).find((m) => m.key === model || m.id === model);
+    const loaded = Array.isArray(entry?.loaded_instances) ? entry.loaded_instances.filter(isRecord) : [];
+    const instance = loaded.find((i) => i.id === model) ?? loaded[0];
+    const config = isRecord(instance?.config) ? instance.config : {};
+    const vision = isRecord(entry?.capabilities) && entry.capabilities.vision === true;
+    return { contextWindow: size(config.context_length), vision };
+  }
+  return { contextWindow: undefined, vision: false };
+}
+
+/** Which server answers at this address, told by an endpoint only that server has. */
+export async function detectServerType(baseUrl: string, apiKey?: string): Promise<"ollama" | "llamacpp" | "lmstudio" | undefined> {
+  const root = serverRoot(baseUrl);
+  const [ollama, llama, lmstudio] = await Promise.all([
+    getJson(`${root}/api/version`, apiKey),
+    getJson(`${root}/props`, apiKey),
+    getJson(`${root}/api/v1/models`, apiKey),
+  ]);
+  if (isRecord(ollama) && typeof ollama.version === "string") return "ollama";
+  if (isRecord(llama) && ("default_generation_settings" in llama || "chat_template" in llama)) return "llamacpp";
+  if (isRecord(lmstudio)) return "lmstudio";
+  return undefined;
+}
+
 /**
  * Whether the model's chat template keeps a system message that comes in the middle of the
  * conversation where it is. Asked from llama.cpp's /apply-template, which renders the

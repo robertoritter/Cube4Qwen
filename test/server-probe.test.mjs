@@ -1,6 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
+  detectServerType,
+  fetchServerFacts,
   fetchContextSize,
   fetchModels,
   parseSupportedLevels,
@@ -113,5 +115,50 @@ test("a template that keeps mid-conversation system messages in place is recogni
     assert.equal(await probeMidSystem("http://127.0.0.1:9/v1"), false, "an unreachable server");
   } finally {
     for (const s of [inPlace, hoisted, refuses, older]) await s.close();
+  }
+});
+
+test("context size and image support, the way each server reports them", async () => {
+  const llama = await fakeServer({ "GET /props": () => ({ body: { default_generation_settings: { n_ctx: 32768 }, modalities: { vision: true, audio: false } } }) });
+  const textOnly = await fakeServer({ "GET /props": () => ({ body: { default_generation_settings: { n_ctx: 8192 }, modalities: { vision: false } } }) });
+  const ollama = await fakeServer({
+    "GET /api/ps": () => ({ body: { models: [{ name: "other", model: "other", context_length: 2048 }, { name: "qwen", model: "qwen", context_length: 4096 }] } }),
+  });
+  const lmstudio = await fakeServer({
+    "GET /api/v1/models": () => ({
+      body: { models: [{ key: "qwen", max_context_length: 262144, format: "mlx", loaded_instances: [{ id: "qwen", config: { context_length: 16384 } }], capabilities: { vision: true } }, { key: "idle", max_context_length: 1000, loaded_instances: [] }] },
+    }),
+  });
+  const silent = await fakeServer({});
+  try {
+    assert.deepEqual(await fetchServerFacts(llama.baseUrl, "llamacpp", "m", "k"), { contextWindow: 32768, vision: true });
+    assert.equal(llama.requests[0]?.headers.authorization, "Bearer k");
+    assert.deepEqual(await fetchServerFacts(textOnly.baseUrl, "llamacpp", "m"), { contextWindow: 8192, vision: false });
+    assert.deepEqual(await fetchServerFacts(ollama.baseUrl, "ollama", "qwen"), { contextWindow: 4096, vision: false });
+    assert.deepEqual(await fetchServerFacts(ollama.baseUrl, "ollama", "not-loaded"), { contextWindow: undefined, vision: false });
+    assert.deepEqual(await fetchServerFacts(lmstudio.baseUrl, "lmstudio", "qwen"), { contextWindow: 16384, vision: true });
+    // Loaded with nothing: the model's maximum is not what it runs with.
+    assert.deepEqual(await fetchServerFacts(lmstudio.baseUrl, "lmstudio", "idle"), { contextWindow: undefined, vision: false });
+    for (const type of ["llamacpp", "ollama", "lmstudio", "openai-compatible"]) {
+      assert.deepEqual(await fetchServerFacts(silent.baseUrl, type, "m"), { contextWindow: undefined, vision: false }, type);
+    }
+  } finally {
+    for (const s of [llama, textOnly, ollama, lmstudio, silent]) await s.close();
+  }
+});
+
+test("the server software is told from an endpoint only it has", async () => {
+  const ollama = await fakeServer({ "GET /api/version": () => ({ body: { version: "0.5.1" } }) });
+  const llama = await fakeServer({ "GET /props": () => ({ body: { default_generation_settings: { n_ctx: 1 } } }) });
+  const lmstudio = await fakeServer({ "GET /api/v1/models": () => ({ body: { models: [] } }) });
+  const other = await fakeServer({ "GET /v1/models": () => ({ body: { data: [] } }) });
+  try {
+    assert.equal(await detectServerType(ollama.baseUrl), "ollama");
+    assert.equal(await detectServerType(llama.baseUrl), "llamacpp");
+    assert.equal(await detectServerType(lmstudio.baseUrl), "lmstudio");
+    assert.equal(await detectServerType(other.baseUrl), undefined);
+    assert.equal(await detectServerType("http://127.0.0.1:9/v1"), undefined);
+  } finally {
+    for (const s of [ollama, llama, lmstudio, other]) await s.close();
   }
 });

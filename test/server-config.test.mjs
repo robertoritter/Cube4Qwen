@@ -96,6 +96,18 @@ test("provider: key from env var, restricted levels and no effort for 'none'", (
   /** @type {any} */
   const kept = buildProvider(config, { models: ["a"], contextWindow: 1, reasoning: { kind: "none" }, midSystem: true }, true).models?.[0];
   assert.equal(kept?.compat?.supportsMidConvoSystemMessages, true);
+
+  // Images are offered only for the selected model of a server that takes them.
+  assert.deepEqual(a?.input, ["text"]);
+  const seeing = buildProvider(config, { models: ["a", "b"], contextWindow: 1, reasoning: { kind: "none" }, vision: true }, true).models ?? [];
+  assert.deepEqual(seeing.map((m) => m.input), [["text", "image"], ["text"]]);
+});
+
+test("Ollama's way of turning thinking off", async () => {
+  const { withOllamaThinkingOff } = await import("../extensions/server/provider.ts");
+  assert.deepEqual(withOllamaThinkingOff({ model: "m" }), { model: "m", reasoning_effort: "none" });
+  const set = { model: "m", reasoning_effort: "low" };
+  assert.equal(withOllamaThinkingOff(set), set);
 });
 
 test("output budget scales with context, within limits", () => {

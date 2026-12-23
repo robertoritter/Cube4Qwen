@@ -13,10 +13,10 @@ import {
   saveStoredKey,
   SERVER_LABELS,
 } from "./config.ts";
-import { fetchContextSize, fetchModels, probeMidSystem, probeReasoning, ProbeError } from "./probe.ts";
+import { detectServerType, fetchModels, fetchServerFacts, probeMidSystem, probeReasoning, ProbeError } from "./probe.ts";
 import type { Reasoning } from "./probe.ts";
 import type { ServerInfo } from "./provider.ts";
-import { buildProvider, FALLBACK_CONTEXT, PLACEHOLDER_MODEL, placeholderProvider, withThinkingOff } from "./provider.ts";
+import { buildProvider, FALLBACK_CONTEXT, PLACEHOLDER_MODEL, placeholderProvider, LOW_CONTEXT, withOllamaThinkingOff, withThinkingOff } from "./provider.ts";
 import {
   emptyServers,
   isServerName,
@@ -79,7 +79,6 @@ export default async function server(pi: ExtensionAPI): Promise<void> {
         const models = await fetchModels(config.server.baseUrl, key);
         if (models.length === 0) throw new ProbeError(0, "The server lists no models.");
         const model = config.model && models.includes(config.model) ? config.model : (models[0] as string);
-        const contextWindow = await fetchContextSize(config.server.baseUrl, key);
         let reasoning: Reasoning;
         if (!forceProbe && config.detected?.model === model) {
           reasoning = config.detected.reasoning;
@@ -89,8 +88,10 @@ export default async function server(pi: ExtensionAPI): Promise<void> {
           file.servers[name] = config;
           persist();
         }
+        // Asked after the reasoning probe: on Ollama the model is only listed once it is loaded.
+        const { contextWindow, vision } = await fetchServerFacts(config.server.baseUrl, config.server.type, model, key);
         const midSystem = config.server.type === "llamacpp" && (await probeMidSystem(config.server.baseUrl, key));
-        const info: ServerInfo = { models, contextWindow, reasoning, midSystem };
+        const info: ServerInfo = { models, contextWindow, reasoning, midSystem, vision };
         const label = name === MAIN ? "Castaway" : `Castaway (${name})`;
         pi.registerProvider(providerId(name), buildProvider({ ...config, model }, info, Boolean(key), keyEnv, label));
         status = { state: "ready", config, info, model };
@@ -145,11 +146,28 @@ export default async function server(pi: ExtensionAPI): Promise<void> {
     if (status?.state !== "ready") return undefined;
     let payload = withSampling(event.payload, samplingNow(name, ctx.model?.id ?? ""));
     if (pi.getThinkingLevel() === "off" && status.config.server.type === "llamacpp") payload = withThinkingOff(payload);
+    if (pi.getThinkingLevel() === "off" && status.config.server.type === "ollama") payload = withOllamaThinkingOff(payload);
     return payload === event.payload ? undefined : payload;
   });
 
+  const warnedLowContext = new Set<string>();
   pi.on("before_agent_start", (_event, ctx) => {
     if (ctx.model?.id === PLACEHOLDER_MODEL && ctx.hasUI) ctx.ui.notify("No model server is connected. Use /server to pick or add one.", "warning");
+    // Ollama's default context is small and it gives no error when the conversation outgrows it.
+    const name = serverOfProvider(ctx.model?.provider);
+    const status = name ? statuses.get(name) : undefined;
+    if (name && !warnedLowContext.has(name) && status?.state === "ready" && status.config.server.type === "ollama") {
+      const size = status.info.contextWindow;
+      if (size !== undefined && size < LOW_CONTEXT) {
+        warnedLowContext.add(name);
+        if (ctx.hasUI) {
+          ctx.ui.notify(
+            `Ollama is running ${status.model} with a context of ${size.toLocaleString("en-US")} tokens, too small for a coding agent. Raise it with OLLAMA_CONTEXT_LENGTH or a Modelfile PARAMETER num_ctx, then restart Castaway.`,
+            "warning",
+          );
+        }
+      }
+    }
     return undefined;
   });
 
@@ -204,7 +222,10 @@ export default async function server(pi: ExtensionAPI): Promise<void> {
     const key = await askKey(ctx, name);
     if (!key) return;
 
-    file.servers[name] = { server: { type, baseUrl, key } };
+    // The address says more than the menu: an endpoint only one server has settles the type.
+    const detected = await detectServerType(baseUrl);
+    if (detected && detected !== type) ctx.ui.notify(`That address answers as ${SERVER_LABELS[detected]}; set up as that.`, "info");
+    file.servers[name] = { server: { type: detected ?? type, baseUrl, key } };
     persist();
     ctx.ui.notify(`Connecting to ${baseUrl}...`, "info");
     let status = await connect(name, file.servers[name] as CastawayConfig, true);
@@ -225,11 +246,17 @@ export default async function server(pi: ExtensionAPI): Promise<void> {
     const where = `${SERVER_LABELS[status.config.server.type]} at ${status.config.server.baseUrl}`;
     if (status.state === "error") return `${name}: ${where} (offline)\n  ${status.message}`;
     const ctxSize = status.info.contextWindow ?? FALLBACK_CONTEXT;
-    const ctxNote = status.info.contextWindow ? "" : " (server did not report it; using default)";
+    const low = status.config.server.type === "ollama" && ctxSize < LOW_CONTEXT;
+    const ctxNote = !status.info.contextWindow
+      ? " (server did not report it; using default)"
+      : low
+        ? " (too small for a coding agent: raise it with OLLAMA_CONTEXT_LENGTH or a Modelfile PARAMETER num_ctx)"
+        : "";
     return [
       `${name}${name === file.active ? " (active)" : ""}: ${where}`,
       `  Model: ${status.model}`,
       `  Context: ${ctxSize.toLocaleString("en-US")} tokens${ctxNote}`,
+      `  Images: ${status.info.vision ? "yes (paste with Ctrl+V or drag a file)" : "no"}`,
       `  Reasoning levels: ${describeReasoning(status.info.reasoning)}`,
       `  Sampling: ${describeSampling(samplingNow(name, status.model))}`,
       `  Prompt updates: ${status.info.midSystem ? "added at the end (cache kept)" : "rewrite the first message (cache lost when a mode or plan step changes)"}`,

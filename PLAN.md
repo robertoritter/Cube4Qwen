@@ -113,8 +113,14 @@ Principle: for a small model, written instructions are suggestions it forgets; b
 
 ## F12: servers and input
 - [ ] Images: detect vision on the server (llama-server `--mmproj`) and accept pasted or dragged images (Pi already supports Ctrl+V and drag in the terminal). Download the Qwen4 `mmproj` for the ROG and the MacBook.
+  - Done: vision is read from llama.cpp (`/props`, `modalities.vision`) and LM Studio (`/api/v1/models`, `capabilities.vision`); the selected model is then registered as taking images, and `/castaway` says so. Tested with a fake server only.
+  - Open: a real run with a vision server (the MacBook server reports `vision: false`, no `--mmproj`), and the `mmproj` downloads.
 - [ ] Ollama support: detect it, turn thinking off with Ollama's own parameter, read the real context length and warn when it is low (Ollama silently cuts the start of the conversation).
+  - Done, from Ollama's docs: detected in `/setup` by `/api/version`; thinking off sends `reasoning_effort: "none"`; the context comes from `/api/ps` (`context_length` of the running model); below 16,384 tokens the user is warned once and `/castaway` says how to raise it (`OLLAMA_CONTEXT_LENGTH` or a Modelfile `PARAMETER num_ctx`; the OpenAI-compatible endpoint cannot set it). Tested with a fake server only.
+  - Open: a run against a real Ollama.
 - [ ] MLX server support (mlx-lm server, LM Studio): detect it, thinking off, real context length. Compare llama.cpp and MLX on the MacBook with the same model and task.
+  - Done: LM Studio is detected in `/setup` by `/api/v1/models`, and the context it loaded the model with is read from there (`loaded_instances[].config.context_length`). Tested with a fake server only.
+  - Open: thinking off (LM Studio's chat completions docs list no field for it, and mlx-lm's server docs list neither that nor a context length, so nothing is sent); a run against real LM Studio and mlx-lm servers; the comparison.
 - [ ] Multiple users: llama-server parallel slots, per-user sessions.
 - [ ] RPC hooks good enough to drive a browser interface built on top of Castaway.
 

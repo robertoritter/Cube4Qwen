@@ -15,6 +15,8 @@ export interface ServerInfo {
   reasoning: Reasoning;
   /** The chat template keeps mid-conversation system messages in place (see probeMidSystem). */
   midSystem?: boolean;
+  /** The selected model takes images (see fetchServerFacts). */
+  vision?: boolean;
 }
 
 export function maxOutputTokens(contextWindow: number): number {
@@ -47,7 +49,7 @@ export function buildProvider(config: CastawayConfig, info: ServerInfo, hasKey: 
         id,
         name: id,
         reasoning: true,
-        input: ["text"],
+        input: isSelected && info.vision ? ["text", "image"] : ["text"],
         contextWindow,
         maxTokens: maxOutputTokens(contextWindow),
         cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
@@ -96,6 +98,16 @@ export function placeholderProvider(baseUrl: string): ProviderConfig {
  * Pi sends nothing when thinking is "off", so the server keeps its default (thinking on).
  * llama.cpp turns thinking off through the chat template instead.
  */
+/** Ollama turns thinking off with reasoning_effort "none" on its OpenAI-compatible endpoint. */
+export function withOllamaThinkingOff(payload: unknown): unknown {
+  if (typeof payload !== "object" || payload === null || Array.isArray(payload)) return payload;
+  const p = payload as Record<string, unknown>;
+  return p.reasoning_effort === undefined ? { ...p, reasoning_effort: "none" } : payload;
+}
+
+/** Below this, a coding agent's conversation does not fit: Ollama's default for small GPUs is 4K. */
+export const LOW_CONTEXT = 16_384;
+
 export function withThinkingOff(payload: unknown): unknown {
   if (typeof payload !== "object" || payload === null || Array.isArray(payload)) return payload;
   const p = payload as Record<string, unknown>;
