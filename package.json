@@ -3,6 +3,10 @@
   "version": "0.0.4",
   "description": "Castaway: a lean local coding agent for Qwen and other models on llama.cpp and OpenAI-compatible servers, built on Pi.",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/robertoritter/castaway.git"
+  },
   "type": "module",
   "bin": {
     "castaway": "bin/castaway.mjs"
