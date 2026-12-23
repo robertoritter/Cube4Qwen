@@ -17,8 +17,9 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
+          # The registry URL is left out here: setting it would write an .npmrc with a placeholder token, and a failed
+          # OIDC exchange would then fall back to it and fail as a misleading 404.
           node-version: 24
-          registry-url: https://registry.npmjs.org
       # Trusted publishing needs npm 11.5.1 or newer.
       - run: npm install -g npm@latest
       - name: The tag must be the version in package.json
@@ -26,4 +27,5 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm test
-      - run: npm publish
+      # Verbose, so the log shows the OIDC exchange when a publish is refused.
+      - run: npm publish --loglevel verbose

@@ -8,8 +8,8 @@ test("the release workflow publishes with OIDC, after the checks, with no stored
   const workflow = read(".github/workflows/release.yml");
   assert.match(workflow, /tags: \["v\*"\]/);
   assert.match(workflow, /id-token: write/);
-  assert.doesNotMatch(workflow, /NODE_AUTH_TOKEN|NPM_TOKEN|secrets\./);
-  const steps = ["npm ci", "npm run typecheck", "npm test", "npm publish"].map((step) => workflow.indexOf(`run: ${step}\n`));
+  assert.doesNotMatch(workflow, /NODE_AUTH_TOKEN|NPM_TOKEN|secrets\.|registry-url:/);
+  const steps = ["npm ci\n", "npm run typecheck\n", "npm test\n", "npm publish"].map((step) => workflow.indexOf(`run: ${step}`));
   assert.ok(steps.every((at) => at > 0), "every step is there");
   assert.deepEqual(steps, [...steps].sort((a, b) => a - b), "publish comes last");
 });
