@@ -45,6 +45,20 @@ export function serverOfProvider(provider: string | undefined): string | undefin
   return provider?.startsWith("castaway-") ? provider.slice("castaway-".length) : undefined;
 }
 
+/**
+ * Takes a server out of the file: its entry, the modes that were set to use its models, and
+ * the active choice when it was this one. Returns why it can't be done, or undefined when done.
+ */
+export function removeServer(data: ServersFile, name: string): string | undefined {
+  if (!(name in data.servers)) return `No server "${name}".`;
+  if (Object.keys(data.servers).length === 1) return "That is the only server; use /setup to change it.";
+  delete data.servers[name];
+  const prefix = `${providerId(name)}/`;
+  for (const [mode, model] of Object.entries(data.modeModels)) if (model.startsWith(prefix)) delete data.modeModels[mode];
+  if (data.active === name) data.active = Object.keys(data.servers)[0] as string;
+  return undefined;
+}
+
 /** Process-only variable holding a server's resolved key (never written to disk). */
 export function runtimeKeyEnv(name: string): string {
   return name === MAIN ? "CASTAWAY_RUNTIME_KEY" : `CASTAWAY_RUNTIME_KEY_${name.toUpperCase().replace(/[^A-Z0-9]/g, "_")}`;

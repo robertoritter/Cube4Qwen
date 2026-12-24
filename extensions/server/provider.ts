@@ -70,6 +70,11 @@ export function buildProvider(config: CastawayConfig, info: ServerInfo, hasKey: 
  * Stands in until the server is connected, so Pi starts with a model and does not warn
  * "No models available" while first-run setup is still asking questions.
  */
+/** The address /setup offers on Enter: the one already saved for this server, else the software's usual one. */
+export function addressOffered(saved: string | undefined, usual: string): string {
+  return saved?.trim() || usual;
+}
+
 export const PLACEHOLDER_MODEL = "not-connected";
 
 export function placeholderProvider(baseUrl: string): ProviderConfig {

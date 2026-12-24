@@ -4,6 +4,9 @@
 
 - **Windows (experimental).** Runs with Git for Windows: the model's commands go through Git Bash under the same permission rules. Drive paths (`C:/Users`, `/c/Users`) in a command count as outside the project unless they are inside it. Image paths are recognized the way Windows writes them. CI runs on Windows, with an end-to-end run against a stand-in model server.
 - A PowerShell command (Pi's optional tool) always asks.
+- `/setup` on an existing server offers the saved address and shows the current key choice, instead of the defaults.
+- A server can be removed from the `/setup` and `/server` menus, after a confirmation. Removing one also forgets its pasted key and the modes set to its models, and takes effect without a restart.
+- Adding a server through `/server` now ends with the server's status, like `/setup`.
 
 ## 0.1.0
 

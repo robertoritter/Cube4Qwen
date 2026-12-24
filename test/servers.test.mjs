@@ -3,12 +3,13 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { loadStoredKey, resolveKey, saveStoredKey } from "../extensions/server/config.ts";
+import { forgetStoredKey, loadStoredKey, resolveKey, saveStoredKey } from "../extensions/server/config.ts";
 import {
   isServerName,
   nameProblem,
   loadServers,
   providerId,
+  removeServer,
   runtimeKeyEnv,
   saveServers,
   serverOfProvider,
@@ -85,4 +86,41 @@ test("explains why a new server name can't be used", () => {
   assert.match(nameProblem("localhost", ["main"]) ?? "", /looks like an address/);
   assert.match(nameProblem("main", ["main"]) ?? "", /already a server named "main"/);
   assert.match(nameProblem("my_server", ["main"]) ?? "", /lowercase letters, digits and -/);
+});
+
+test("removing a server drops its entry, its modes and the active choice", () => {
+  /** @type {any} */
+  const data = {
+    servers: { main: structuredClone(llama), rog: structuredClone(llama), mac: structuredClone(llama) },
+    active: "rog",
+    modeModels: { plan: "castaway-rog/qwen/q4", review: "castaway/qwen", debug: "castaway-rog-2/qwen" },
+  };
+  assert.equal(removeServer(data, "nope"), 'No server "nope".');
+  assert.equal(removeServer(data, "rog"), undefined);
+  assert.deepEqual(Object.keys(data.servers), ["main", "mac"]);
+  assert.equal(data.active, "main");
+  // Only the modes that used this server's models are forgotten.
+  assert.deepEqual(data.modeModels, { review: "castaway/qwen", debug: "castaway-rog-2/qwen" });
+
+  assert.equal(removeServer(data, "mac"), undefined);
+  assert.equal(data.active, "main", "the active one stays when another is removed");
+  assert.match(removeServer(data, "main") ?? "", /only server/);
+  assert.deepEqual(Object.keys(data.servers), ["main"]);
+});
+
+test("a removed server's pasted key is forgotten; the others stay", () => {
+  const dir = mkdtempSync(join(tmpdir(), "c4q-forget-"));
+  try {
+    forgetStoredKey(dir, "rog"); // nothing stored yet: no file is created
+    assert.equal(loadStoredKey(dir, "rog"), undefined);
+    saveStoredKey(dir, "main-key");
+    saveStoredKey(dir, "rog-key", "rog");
+    forgetStoredKey(dir, "rog");
+    assert.equal(loadStoredKey(dir, "rog"), undefined);
+    assert.equal(loadStoredKey(dir), "main-key");
+    forgetStoredKey(dir);
+    assert.equal(loadStoredKey(dir), undefined);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

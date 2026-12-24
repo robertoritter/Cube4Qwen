@@ -16,7 +16,13 @@ import {
   saveConfig,
   saveStoredKey,
 } from "../extensions/server/config.ts";
-import { buildProvider, maxOutputTokens } from "../extensions/server/provider.ts";
+import { addressOffered, buildProvider, maxOutputTokens } from "../extensions/server/provider.ts";
+
+test("/setup offers the saved address when a server is changed", () => {
+  assert.equal(addressOffered("http://192.168.0.132:8080/v1", "http://127.0.0.1:8080/v1"), "http://192.168.0.132:8080/v1");
+  assert.equal(addressOffered(undefined, "http://127.0.0.1:8080/v1"), "http://127.0.0.1:8080/v1");
+  assert.equal(addressOffered(" ", "http://127.0.0.1:8080/v1"), "http://127.0.0.1:8080/v1");
+});
 
 test("normalizes server URLs", () => {
   assert.equal(normalizeBaseUrl("10.0.0.5:8080"), "http://10.0.0.5:8080/v1");

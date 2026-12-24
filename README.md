@@ -63,7 +63,7 @@ Start it in a project folder and ask for what you need.
 | `/undo` | Undo everything the last request changed |
 | `/map` | Show the project map the model sees, and refresh it |
 | `/checks` | Run the project's checks now; `off` and `on` stop and resume running them after edits |
-| `/server` | Switch model servers, add one, or `remove <name>` |
+| `/server` | Switch model servers, add one, or remove one (menu, or `remove <name>`) |
 | `/plan` | The plan being executed; `clear` drops it |
 | `/mode model` | Use the current model whenever this mode is picked; `model clear` stops it |
 | `/permissions` | What is allowed; `reset` clears this session, `forget` clears this project's saved rules |
@@ -183,7 +183,7 @@ Abra numa pasta de projeto e peça o que precisa. As telas e mensagens do Castaw
 | `/undo` | Desfazer tudo o que o último pedido mudou |
 | `/map` | Mostrar o mapa do projeto que o modelo vê, e atualizá-lo |
 | `/checks` | Rodar os checks do projeto agora; `off` e `on` param e retomam a execução depois de edições |
-| `/server` | Trocar de servidor de modelos, adicionar um, ou `remove <nome>` |
+| `/server` | Trocar de servidor de modelos, adicionar um, ou remover um (menu, ou `remove <nome>`) |
 | `/plan` | O plano em execução; `clear` descarta |
 | `/mode model` | Usar o modelo atual sempre que este modo for escolhido; `model clear` desfaz |
 | `/permissions` | O que está liberado; `reset` limpa a sessão, `forget` apaga as regras salvas do projeto |

@@ -140,6 +140,15 @@ export function saveStoredKey(dir: string, key: string, server = "main"): void {
   writeFileSync(authPath(dir), `${JSON.stringify(auth)}\n`, { mode: 0o600 });
 }
 
+/** Forgets the key pasted for a server, when it is removed. */
+export function forgetStoredKey(dir: string, server = "main"): void {
+  if (!existsSync(authPath(dir))) return;
+  const auth = readAuth(dir);
+  if (server === "main") delete auth.apiKey;
+  else if (auth.keys) delete auth.keys[server];
+  writeFileSync(authPath(dir), `${JSON.stringify(auth)}\n`, { mode: 0o600 });
+}
+
 export function loadStoredKey(dir: string, server = "main"): string | undefined {
   const auth = readAuth(dir);
   const key = server === "main" ? auth.apiKey : auth.keys?.[server];

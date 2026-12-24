@@ -10,13 +10,14 @@ import {
   keyVariables,
   normalizeBaseUrl,
   resolveKey,
+  forgetStoredKey,
   saveStoredKey,
   SERVER_LABELS,
 } from "./config.ts";
 import { detectServerType, fetchModels, fetchServerFacts, probeMidSystem, probeReasoning, ProbeError } from "./probe.ts";
 import type { Reasoning } from "./probe.ts";
 import type { ServerInfo } from "./provider.ts";
-import { buildProvider, FALLBACK_CONTEXT, PLACEHOLDER_MODEL, placeholderProvider, LOW_CONTEXT, withOllamaThinkingOff, withThinkingOff } from "./provider.ts";
+import { addressOffered, buildProvider, FALLBACK_CONTEXT, PLACEHOLDER_MODEL, placeholderProvider, LOW_CONTEXT, withOllamaThinkingOff, withThinkingOff } from "./provider.ts";
 import {
   emptyServers,
   isServerName,
@@ -24,6 +25,7 @@ import {
   loadServers,
   MAIN,
   providerId,
+  removeServer,
   runtimeKeyEnv,
   saveServers,
   serverOfProvider,
@@ -174,14 +176,15 @@ export default async function server(pi: ExtensionAPI): Promise<void> {
   const PASTE = "Yes, I'll paste the key";
   const NO_KEY = "No, the server has no API key";
 
-  async function askKey(ctx: ExtensionContext, name: string): Promise<KeySource | undefined> {
+  async function askKey(ctx: ExtensionContext, name: string, saved?: KeySource): Promise<KeySource | undefined> {
     if (name === MAIN && process.env[KEY_ENV]?.trim()) {
       ctx.ui.notify(`Using the API key from $${KEY_ENV}.`, "info");
       return { from: "none" };
     }
     const found = keyVariables().filter((v) => !v.startsWith("CASTAWAY_RUNTIME_KEY"));
     const useVar = (v: string) => `Yes, use $${v} (already set in this terminal)`;
-    const answer = await ctx.ui.select(`Does "${name}" require an API key?`, [NO_KEY, ...found.map(useVar), PASTE]);
+    const now = saved ? ` (now: ${describeKey(saved, name)})` : "";
+    const answer = await ctx.ui.select(`Does "${name}" require an API key?${now}`, [NO_KEY, ...found.map(useVar), PASTE]);
     if (!answer) return undefined;
     if (answer === NO_KEY) return { from: "none" };
     const chosenVar = found.find((v) => answer === useVar(v));
@@ -192,12 +195,45 @@ export default async function server(pi: ExtensionAPI): Promise<void> {
     return { from: "stored" };
   }
 
+  /** Removes a server now: the file, its pasted key, its models in /model, and the model in use if it was one of them. */
+  async function removeNamed(ctx: ExtensionContext, name: string): Promise<void> {
+    file.modeModels = loadServers(dir)?.modeModels ?? file.modeModels;
+    const problem = removeServer(file, name);
+    if (problem) return ctx.ui.notify(problem, "warning");
+    saveServers(dir, file);
+    forgetStoredKey(dir, name);
+    statuses.delete(name);
+    pi.unregisterProvider(providerId(name));
+    let note = "";
+    if (serverOfProvider(ctx.model?.provider) === name) {
+      const next = [file.active, ...Object.keys(file.servers)].find((n) => statuses.get(n)?.state === "ready");
+      note = next && (await useServer(ctx, next)) ? ` Now using "${next}".` : " No other server is connected: pick one with /server.";
+    }
+    ctx.ui.notify(`Removed "${name}".${note}`, "info");
+  }
+
+  async function chooseRemoval(ctx: ExtensionContext): Promise<void> {
+    const names = Object.keys(file.servers);
+    const where = (n: string) => `${n}: ${file.servers[n]?.server.baseUrl ?? ""}`;
+    const answer = await ctx.ui.select("Remove which server? (Esc to keep them all)", names.map(where));
+    const name = names.find((n) => answer === where(n));
+    if (!name) return;
+    const YES = `Yes, remove "${name}"`;
+    if ((await ctx.ui.select(`Remove "${name}" (${file.servers[name]?.server.baseUrl ?? ""})? Its saved key is forgotten too.`, ["No, keep it", YES])) !== YES) return;
+    await removeNamed(ctx, name);
+  }
+
   async function chooseName(ctx: ExtensionContext): Promise<string | undefined> {
     const names = Object.keys(file.servers);
     if (names.length === 0) return MAIN;
     const NEW = "Add another server";
-    const answer = await ctx.ui.select("Set up which server?", [...names.map((n) => `Change "${n}"`), NEW]);
+    const REMOVE = "Remove a server";
+    const answer = await ctx.ui.select("Set up which server?", [...names.map((n) => `Change "${n}"`), NEW, ...(names.length > 1 ? [REMOVE] : [])]);
     if (!answer) return undefined;
+    if (answer === REMOVE) {
+      await chooseRemoval(ctx);
+      return undefined;
+    }
     if (answer !== NEW) return names.find((n) => answer === `Change "${n}"`);
     for (;;) {
       const typed = (await ctx.ui.input('Short name for the new server, like "mac" or "office" (the address comes next)', "mac"))
@@ -216,10 +252,13 @@ export default async function server(pi: ExtensionAPI): Promise<void> {
     const chosen = await ctx.ui.select(`What software runs the "${name}" server?`, labels);
     if (!chosen) return;
     const type = types[labels.indexOf(chosen)] as ServerType;
-    const urlInput = await ctx.ui.input(`Address of "${name}" (Enter for ${DEFAULT_URLS[type]})`, DEFAULT_URLS[type]);
+    // Changing a server keeps what was saved unless the user types something else.
+    const before = file.servers[name]?.server;
+    const offered = addressOffered(before?.baseUrl, DEFAULT_URLS[type]);
+    const urlInput = await ctx.ui.input(`Address of "${name}" (Enter for ${offered})`, offered);
     if (urlInput === undefined) return;
-    const baseUrl = normalizeBaseUrl(urlInput.trim() || DEFAULT_URLS[type]);
-    const key = await askKey(ctx, name);
+    const baseUrl = normalizeBaseUrl(urlInput.trim() || offered);
+    const key = await askKey(ctx, name, before?.key);
     if (!key) return;
 
     // The address says more than the menu: an endpoint only one server has settles the type.
@@ -238,6 +277,8 @@ export default async function server(pi: ExtensionAPI): Promise<void> {
       if (pick && pick !== status.model) status = await connect(name, { ...status.config, model: pick }, true);
     }
     await useServer(ctx, name);
+    // Said here, so every way into setup (/setup, /server) ends with the result on screen.
+    ctx.ui.notify(statusText(name), "info");
   }
 
   function statusText(name: string): string {
@@ -291,13 +332,12 @@ export default async function server(pi: ExtensionAPI): Promise<void> {
   });
 
   pi.registerCommand("setup", {
-    description: "Connect Castaway to a model server, or add another one",
+    description: "Connect Castaway to a model server, add another one, or remove one",
     handler: async (args, ctx) => {
       const wanted = args.trim().toLowerCase();
       const name = wanted ? (isServerName(wanted) ? wanted : undefined) : await chooseName(ctx);
       if (!name) return;
       await runSetup(ctx, name);
-      ctx.ui.notify(statusText(name), statuses.get(name)?.state === "ready" ? "info" : "error");
     },
   });
 
@@ -305,15 +345,7 @@ export default async function server(pi: ExtensionAPI): Promise<void> {
     description: "Switch between your model servers; 'remove <name>' deletes one",
     handler: async (args, ctx) => {
       const [verb, target] = args.trim().split(/\s+/);
-      if (verb === "remove" && target) {
-        if (!(target in file.servers)) return ctx.ui.notify(`No server "${target}".`, "warning");
-        if (Object.keys(file.servers).length === 1) return ctx.ui.notify("That is the only server; use /setup to change it.", "warning");
-        delete file.servers[target];
-        statuses.delete(target);
-        if (file.active === target) file.active = Object.keys(file.servers)[0] as string;
-        persist();
-        return ctx.ui.notify(`Removed "${target}". Restart Castaway to drop it from /model.`, "info");
-      }
+      if (verb === "remove" && target) return removeNamed(ctx, target);
       const names = Object.keys(file.servers);
       if (names.length === 0) return ctx.ui.notify("No servers yet. Run /setup.", "info");
       const label = (n: string) => {
@@ -322,8 +354,10 @@ export default async function server(pi: ExtensionAPI): Promise<void> {
         return `${n === serverOfProvider(ctx.model?.provider) ? "●" : " "} ${n}: ${what}`;
       };
       const ADD = "  + Add a server";
-      const answer = await ctx.ui.select("Model server", [...names.map(label), ADD]);
+      const REMOVE = "  - Remove a server";
+      const answer = await ctx.ui.select("Model server", [...names.map(label), ADD, ...(names.length > 1 ? [REMOVE] : [])]);
       if (!answer) return;
+      if (answer === REMOVE) return chooseRemoval(ctx);
       if (answer === ADD) {
         const name = await chooseName(ctx);
         if (name) await runSetup(ctx, name);
