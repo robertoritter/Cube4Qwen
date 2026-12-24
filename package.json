@@ -1,6 +1,6 @@
 {
   "name": "castaway-cli",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Castaway: a lean local coding agent for Qwen and other models on llama.cpp and OpenAI-compatible servers, built on Pi.",
   "license": "MIT",
   "repository": {
