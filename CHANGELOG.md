@@ -7,6 +7,7 @@
 - `/setup` on an existing server offers the saved address and shows the current key choice, instead of the defaults.
 - A server can be removed from the `/setup` and `/server` menus, after a confirmation. Removing one also forgets its pasted key and the modes set to its models, and takes effect without a restart.
 - Adding a server through `/server` now ends with the server's status, like `/setup`.
+- The "Prompt cache missed" warning no longer fires when the model has just read a lot of new text (several files at once). It counts only what the previous request already held.
 
 ## 0.1.0
 
