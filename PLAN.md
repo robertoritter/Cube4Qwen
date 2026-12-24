@@ -133,6 +133,11 @@ Principle: for a small model, written instructions are suggestions it forgets; b
 - [ ] Windows, through Git for Windows (Pi runs the bash tool in Git Bash there, so the permission rules stay as they are).
   - Done: CI on `windows-latest` (Node 22 and 24) with every test passing, plus an end-to-end run against a stand-in model server (a command runs in Git Bash; a read outside the project is refused); drive paths in commands (`C:/…`, `/c/…`) judged as outside unless inside the project; commands found on PATH with Windows endings; image paths as Windows writes them; the model is told the shell is Git Bash; Pi's PowerShell tool (off by default) always asks.
   - Open: a real interactive session on a Windows machine; paste and drag of images in Windows Terminal; saved files are not private by file mode there (the user profile protects them).
+- [x] Never move to another server by itself (CW-01), and ask only the servers in use at startup (CW-02).
+  - A session starts on the active server, or on the one its resumed conversation was using. When that server does not answer: the screen asks (try again, another server for this session, quit); `-p` and RPC stop with an error. Until then the session holds a stand-in model that answers with the error and makes no request.
+  - At startup only the active server and the servers named in `modeModels` are asked. The rest are asked by `/server` and `/castaway`, and by a resumed conversation that used one.
+  - Tested with two stand-in servers (`test/server-choice.test.mjs`): `-p`, RPC, `/server`, a mode's model, a resumed conversation. The interactive question was checked by driving the real TUI through a pseudo-terminal.
+  - Limit: `/model` is Pi's own command and cannot ask servers first, so it lists a server not in use only after `/server` or `/castaway` was opened.
 - [ ] Multiple users: llama-server parallel slots, per-user sessions.
 - [ ] RPC hooks good enough to drive a browser interface built on top of Castaway.
 

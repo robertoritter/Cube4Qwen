@@ -1,5 +1,9 @@
 // Server extension: first-run setup, one Pi provider per configured server, switching
 // between servers, and the /castaway status command.
+//
+// The conversation goes only to a server somebody chose: the active one, one picked with
+// /server or /model, a mode's model, or the one a resumed conversation was using. When that
+// server does not answer, Castaway says so and waits; it never moves to another by itself.
 
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import type { CastawayConfig, KeySource, ServerType } from "./config.ts";
@@ -19,11 +23,13 @@ import type { Reasoning } from "./probe.ts";
 import type { ServerInfo } from "./provider.ts";
 import { addressOffered, buildProvider, FALLBACK_CONTEXT, PLACEHOLDER_MODEL, placeholderProvider, LOW_CONTEXT, withOllamaThinkingOff, withThinkingOff } from "./provider.ts";
 import {
+  conversationModel,
   emptyServers,
   isServerName,
   nameProblem,
   loadServers,
   MAIN,
+  neededAtStart,
   providerId,
   removeServer,
   runtimeKeyEnv,
@@ -106,25 +112,48 @@ export default async function server(pi: ExtensionAPI): Promise<void> {
     return status;
   }
 
-  async function useServer(ctx: ExtensionContext, name: string): Promise<boolean> {
+  /** Asks the servers that have not answered yet (all of them, or the ones named). */
+  async function ask(names: string[] = Object.keys(file.servers)): Promise<void> {
+    const waiting = names.filter((n) => file.servers[n] && statuses.get(n)?.state !== "ready");
+    await Promise.all(waiting.map((n) => connect(n, file.servers[n] as CastawayConfig)));
+  }
+
+  /**
+   * Moves the session to a server, asking it first if it has not answered yet. `modelId` is the
+   * model to prefer there; `activate` makes it the server new sessions start on.
+   */
+  async function useServer(ctx: ExtensionContext, name: string, modelId?: string, activate = true): Promise<boolean> {
+    await ask([name]);
     const status = statuses.get(name);
     if (status?.state !== "ready") return false;
-    const model = ctx.modelRegistry.find(providerId(name), status.model);
+    const model = (modelId && ctx.modelRegistry.find(providerId(name), modelId)) || ctx.modelRegistry.find(providerId(name), status.model);
     if (!model) return false;
     if (ctx.model?.provider !== model.provider || ctx.model.id !== model.id) await pi.setModel(model);
-    if (file.active !== name) {
+    if (activate && file.active !== name) {
       file.active = name;
       persist();
     }
     return true;
   }
 
-  await Promise.all(Object.entries(file.servers).map(([name, config]) => connect(name, config)));
-  if (![...statuses.values()].some((s) => s.state === "ready")) {
-    // Until a server answers, Pi gets a stand-in model instead of warning "No models available".
-    const base = file.servers[file.active]?.server.baseUrl ?? DEFAULT_URLS.llamacpp;
-    pi.registerProvider(providerId(MAIN), placeholderProvider(base));
+  /**
+   * A stand-in model at the server's own address, for while it does not answer: Pi has a model
+   * to show, and a message sent anyway fails against that server instead of reaching another.
+   */
+  function standIn(name: string): void {
+    const base = file.servers[name]?.server.baseUrl ?? DEFAULT_URLS.llamacpp;
+    pi.registerProvider(providerId(name), placeholderProvider(base, name));
   }
+
+  async function hold(ctx: ExtensionContext, name: string): Promise<void> {
+    standIn(name);
+    const model = ctx.modelRegistry.find(providerId(name), PLACEHOLDER_MODEL);
+    if (model) await pi.setModel(model);
+  }
+
+  // Only the servers in use are asked now; the rest wait for /server or /castaway.
+  await ask(neededAtStart(file));
+  if (statuses.get(file.active)?.state !== "ready") standIn(file.active);
 
   // "/thinking off" really turns reasoning off on llama.cpp (chat template switch).
   // Sampling values for the model family and mode go with every request (see sampling.ts).
@@ -153,10 +182,14 @@ export default async function server(pi: ExtensionAPI): Promise<void> {
   });
 
   const warnedLowContext = new Set<string>();
-  pi.on("before_agent_start", (_event, ctx) => {
-    if (ctx.model?.id === PLACEHOLDER_MODEL && ctx.hasUI) ctx.ui.notify("No model server is connected. Use /server to pick or add one.", "warning");
+  pi.on("before_agent_start", async (_event, ctx) => {
+    let name = serverOfProvider(ctx.model?.provider);
+    if (name && ctx.model?.id === PLACEHOLDER_MODEL) {
+      // The server may be back: ask it again before this message goes out.
+      // If it is not, the stand-in model answers with the error and nothing goes out.
+      if (!(file.servers[name] && (await useServer(ctx, name, undefined, false)))) name = undefined;
+    }
     // Ollama's default context is small and it gives no error when the conversation outgrows it.
-    const name = serverOfProvider(ctx.model?.provider);
     const status = name ? statuses.get(name) : undefined;
     if (name && !warnedLowContext.has(name) && status?.state === "ready" && status.config.server.type === "ollama") {
       const size = status.info.contextWindow;
@@ -206,8 +239,13 @@ export default async function server(pi: ExtensionAPI): Promise<void> {
     pi.unregisterProvider(providerId(name));
     let note = "";
     if (serverOfProvider(ctx.model?.provider) === name) {
-      const next = [file.active, ...Object.keys(file.servers)].find((n) => statuses.get(n)?.state === "ready");
-      note = next && (await useServer(ctx, next)) ? ` Now using "${next}".` : " No other server is connected: pick one with /server.";
+      // The removed server was in use: the session goes to the one now active, and nowhere else.
+      const next = file.active;
+      if (await useServer(ctx, next)) note = ` Now using "${next}".`;
+      else {
+        await hold(ctx, next);
+        note = ` "${next}" is not answering: pick a server with /server.`;
+      }
     }
     ctx.ui.notify(`Removed "${name}".${note}`, "info");
   }
@@ -305,30 +343,54 @@ export default async function server(pi: ExtensionAPI): Promise<void> {
     ].join("\n");
   }
 
-  pi.on("session_start", async (_event, ctx) => {
-    const names = Object.keys(file.servers);
-    if (!ctx.hasUI) {
-      for (const n of names) if (statuses.get(n)?.state !== "ready") console.error(`Castaway: ${statusText(n)}`);
-      return;
+  const RETRY = "Try again";
+  const QUIT = "Quit";
+
+  /** The wanted server does not answer: the user says what happens next. Nothing is sent meanwhile. */
+  async function askOutage(ctx: ExtensionContext, wanted: string, modelId: string | undefined): Promise<void> {
+    const others = Object.keys(file.servers).filter((n) => n !== wanted);
+    const use = (n: string) => `Use "${n}" for this session (${file.servers[n]?.server.baseUrl ?? ""})`;
+    for (;;) {
+      const where = file.servers[wanted]?.server.baseUrl ?? "";
+      const answer = await ctx.ui.select(`Can't reach the "${wanted}" server at ${where}. Nothing was sent to any other server.`, [RETRY, ...others.map(use), QUIT]);
+      if (answer === QUIT) return ctx.shutdown();
+      if (!answer) {
+        ctx.ui.notify(`Not connected.\n${statusText(wanted)}\nUse /server to try again or pick another server, or /setup to change this one's address.`, "error");
+        return;
+      }
+      const target = answer === RETRY ? wanted : others.find((n) => answer === use(n));
+      if (!target) return;
+      if (await useServer(ctx, target, target === wanted ? modelId : undefined, false)) {
+        ctx.ui.notify(target === wanted ? statusText(target) : `Using "${target}" for this session. "${wanted}" stays the server new sessions start on.\n${statusText(target)}`, "info");
+        return;
+      }
+      ctx.ui.notify(statusText(target), "error");
     }
-    if (names.length === 0) {
+  }
+
+  pi.on("session_start", async (event, ctx) => {
+    if (Object.keys(file.servers).length === 0) {
+      if (!ctx.hasUI) return;
       ctx.ui.notify("Welcome to Castaway. Let's connect to your model server.", "info");
       await runSetup(ctx, MAIN);
       return;
     }
-    // Keep the model the session already uses if its server answered; otherwise the active one.
-    const current = serverOfProvider(ctx.model?.provider);
-    if (current && statuses.get(current)?.state === "ready") return;
-    if (!(await useServer(ctx, file.active))) {
-      const fallback = names.find((n) => statuses.get(n)?.state === "ready");
-      if (fallback) await useServer(ctx, fallback);
-      const now = fallback ? `Using "${fallback}" for now. ` : "";
-      ctx.ui.notify(
-        `Can't reach the "${file.active}" server. Is it turned on?\n${statusText(file.active)}\n` +
-          `${now}Use /server to switch or add a server, or /setup to change this one's address.`,
-        "error",
-      );
-    }
+    // Where this session belongs: on the server its conversation was using, else (while Castaway
+    // runs) on the one in use, else on the active one. Never on one that merely happens to answer.
+    const saved = conversationModel(ctx.sessionManager.getBranch());
+    const inUse = event.reason === "startup" || ctx.model?.id === PLACEHOLDER_MODEL ? undefined : ctx.model;
+    const chosen = [saved, inUse && { provider: inUse.provider, id: inUse.id }].find((m) => {
+      const name = serverOfProvider(m?.provider);
+      return name !== undefined && name in file.servers;
+    });
+    const wanted = serverOfProvider(chosen?.provider) ?? file.active;
+    if (await useServer(ctx, wanted, chosen?.id, false)) return;
+    await hold(ctx, wanted);
+    if (ctx.mode === "tui") return askOutage(ctx, wanted, chosen?.id);
+    // No one to ask (-p, RPC): say it and stay put, so a message fails instead of going elsewhere.
+    const text = `Can't reach the "${wanted}" server, and nothing is sent to any other server.\n${statusText(wanted)}`;
+    console.error(`Castaway: ${text}`);
+    if (ctx.hasUI) ctx.ui.notify(text, "error");
   });
 
   pi.registerCommand("setup", {
@@ -348,6 +410,7 @@ export default async function server(pi: ExtensionAPI): Promise<void> {
       if (verb === "remove" && target) return removeNamed(ctx, target);
       const names = Object.keys(file.servers);
       if (names.length === 0) return ctx.ui.notify("No servers yet. Run /setup.", "info");
+      await ask(); // the ones not asked at startup, and any that was offline
       const label = (n: string) => {
         const s = statuses.get(n);
         const what = s?.state === "ready" ? s.model : `offline (${s?.message ?? "not connected"})`;
@@ -373,6 +436,7 @@ export default async function server(pi: ExtensionAPI): Promise<void> {
     description: "Show Castaway version and each server's model, context size and reasoning levels",
     handler: async (_args, ctx) => {
       const names = Object.keys(file.servers);
+      await ask();
       const body = names.length > 0 ? names.map(statusText).join("\n") : "Not configured. Run /setup.";
       const anyError = names.some((n) => statuses.get(n)?.state !== "ready");
       const repairs = repairCount();

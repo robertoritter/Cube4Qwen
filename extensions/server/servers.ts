@@ -113,3 +113,34 @@ export function setModeModel(dir: string, mode: string, model: string | undefine
   else delete data.modeModels[mode];
   saveServers(dir, data);
 }
+
+/** Servers asked when Castaway starts: the active one and those a mode is set to use. */
+export function neededAtStart(data: ServersFile): string[] {
+  const names = new Set<string>();
+  if (data.active in data.servers) names.add(data.active);
+  for (const model of Object.values(data.modeModels)) {
+    const name = serverOfProvider(model.slice(0, model.indexOf("/")));
+    if (name && name in data.servers) names.add(name);
+  }
+  return [...names];
+}
+
+/**
+ * The model a conversation was last using, read from its entries (root to leaf): undefined
+ * for one with no messages yet, whose model was nobody's choice.
+ */
+export function conversationModel(entries: readonly unknown[]): { provider: string; id: string } | undefined {
+  let found: { provider: string; id: string } | undefined;
+  let talked = false;
+  for (const raw of entries) {
+    const entry = raw as { type?: string; provider?: unknown; modelId?: unknown; message?: { role?: string; provider?: unknown; model?: unknown } };
+    if (entry.type === "model_change" && typeof entry.provider === "string" && typeof entry.modelId === "string") {
+      found = { provider: entry.provider, id: entry.modelId };
+    } else if (entry.type === "message") {
+      talked = true;
+      const m = entry.message;
+      if (m?.role === "assistant" && typeof m.provider === "string" && typeof m.model === "string") found = { provider: m.provider, id: m.model };
+    }
+  }
+  return talked ? found : undefined;
+}

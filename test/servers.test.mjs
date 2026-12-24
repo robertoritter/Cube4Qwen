@@ -124,3 +124,38 @@ test("a removed server's pasted key is forgotten; the others stay", () => {
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("at startup only the active server and the ones a mode uses are asked", async () => {
+  const { neededAtStart } = await import("../extensions/server/servers.ts");
+  /** @param {string} n */
+  const entry = (n) => ({ server: { type: /** @type {const} */ ("llamacpp"), baseUrl: `http://${n}/v1`, key: { from: /** @type {const} */ ("none") } } });
+  const servers = { mac: entry("mac"), rog: entry("rog"), office: entry("office") };
+  assert.deepEqual(neededAtStart({ servers, active: "mac", modeModels: {} }), ["mac"]);
+  assert.deepEqual(neededAtStart({ servers, active: "mac", modeModels: { plan: "castaway-rog/qwen:q4", review: "castaway-rog/qwen:q4" } }), ["mac", "rog"]);
+  // A mode pointing at a server that is gone, or at another provider, asks nobody.
+  assert.deepEqual(neededAtStart({ servers, active: "mac", modeModels: { plan: "castaway-gone/m", review: "openai/gpt" } }), ["mac"]);
+  assert.deepEqual(neededAtStart({ servers: {}, active: "main", modeModels: {} }), []);
+});
+
+test("a conversation's model is the last one it used, and none before its first message", async () => {
+  const { conversationModel } = await import("../extensions/server/servers.ts");
+  const change = { type: "model_change", provider: "castaway-rog", modelId: "a" };
+  const user = { type: "message", message: { role: "user" } };
+  const reply = { type: "message", message: { role: "assistant", provider: "castaway-mac", model: "b" } };
+  // The model a new session starts with was picked by Pi, not by the user.
+  assert.equal(conversationModel([]), undefined);
+  assert.equal(conversationModel([change]), undefined);
+  assert.deepEqual(conversationModel([change, user]), { provider: "castaway-rog", id: "a" });
+  assert.deepEqual(conversationModel([change, user, reply]), { provider: "castaway-mac", id: "b" });
+  assert.deepEqual(conversationModel([user, reply, change]), { provider: "castaway-rog", id: "a" });
+});
+
+test("the stand-in model answers with an error and sends nothing", async () => {
+  const { placeholderProvider, PLACEHOLDER_MODEL } = await import("../extensions/server/provider.ts");
+  const provider = placeholderProvider("http://127.0.0.1:1/v1", "office");
+  assert.ok(provider.streamSimple);
+  const model = /** @type {any} */ ({ api: provider.api, provider: "castaway-office", id: PLACEHOLDER_MODEL });
+  const result = await provider.streamSimple(model, /** @type {any} */ ({ messages: [] })).result();
+  assert.equal(result.stopReason, "error");
+  assert.match(result.errorMessage ?? "", /"office" server at http:\/\/127\.0\.0\.1:1\/v1 is not answering\. Nothing was sent/);
+});

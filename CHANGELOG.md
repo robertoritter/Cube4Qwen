@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **Castaway no longer moves to another server by itself.** With two servers and the active one off, the conversation used to go to the other one without a question. Now the interactive screen asks (try again, use another one for this session, or quit) and sends nothing before the answer; `-p` ends with an error and a non-zero exit code; in RPC the prompt ends in an error. A message sent while the server is off fails at once, without a request to any server.
+- A new session starts on the active server. A resumed conversation stays on the server it was using, and a mode's model, `/server` and `/model` work as before.
+- At startup only the active server and the ones a mode uses are contacted, so a server that is off and not in use no longer slows the start or prints "offline". The others are contacted when `/server` or `/castaway` is opened; `/model` lists them after that.
+- When the server comes back, the next message connects to it; no restart needed.
+
+## 0.2.0
+
 - **Windows (experimental).** Runs with Git for Windows: the model's commands go through Git Bash under the same permission rules. Drive paths (`C:/Users`, `/c/Users`) in a command count as outside the project unless they are inside it. Image paths are recognized the way Windows writes them. CI runs on Windows, with an end-to-end run against a stand-in model server.
 - A PowerShell command (Pi's optional tool) always asks.
 - `/setup` on an existing server offers the saved address and shows the current key choice, instead of the defaults.

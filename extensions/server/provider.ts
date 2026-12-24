@@ -1,5 +1,7 @@
 // Builds the Pi provider definition from the config and what the server reported.
 
+import type { AssistantMessage } from "@earendil-works/pi-ai";
+import { createAssistantMessageEventStream } from "@earendil-works/pi-ai";
 import type { ProviderConfig } from "@earendil-works/pi-coding-agent";
 import type { CastawayConfig } from "./config.ts";
 import type { Reasoning } from "./probe.ts";
@@ -76,12 +78,38 @@ export function addressOffered(saved: string | undefined, usual: string): string
 }
 
 export const PLACEHOLDER_MODEL = "not-connected";
+const OFFLINE_API = "castaway-offline";
 
-export function placeholderProvider(baseUrl: string): ProviderConfig {
+/** What the stand-in model answers, instead of sending anything anywhere. */
+export function notAnswering(server: string, baseUrl: string): string {
+  return `The "${server}" server at ${baseUrl} is not answering. Nothing was sent, to it or to any other server. Turn it on and try again, or pick a server with /server.`;
+}
+
+export function placeholderProvider(baseUrl: string, server = "main"): ProviderConfig {
   return {
     name: "Castaway",
     baseUrl,
-    api: "openai-completions",
+    // An API of its own: no request is made, and the error is not one Pi retries.
+    api: OFFLINE_API,
+    streamSimple: (model) => {
+      const stream = createAssistantMessageEventStream();
+      const error: AssistantMessage = {
+        role: "assistant",
+        content: [],
+        api: model.api,
+        provider: model.provider,
+        model: model.id,
+        usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } },
+        stopReason: "error",
+        errorMessage: notAnswering(server, baseUrl),
+        timestamp: Date.now(),
+      };
+      queueMicrotask(() => {
+        stream.push({ type: "error", reason: "error", error });
+        stream.end();
+      });
+      return stream;
+    },
     apiKey: "local",
     authHeader: false,
     models: [
@@ -93,7 +121,6 @@ export function placeholderProvider(baseUrl: string): ProviderConfig {
         contextWindow: FALLBACK_CONTEXT,
         maxTokens: maxOutputTokens(FALLBACK_CONTEXT),
         cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
-        compat: { supportsDeveloperRole: false, supportsReasoningEffort: false, maxTokensField: "max_tokens" },
       },
     ],
   };
