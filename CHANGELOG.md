@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.1
 
 - **Castaway no longer moves to another server by itself.** With two servers and the active one off, the conversation used to go to the other one without a question. Now the interactive screen asks (try again, use another one for this session, add or change a server, or quit) and sends nothing before the answer; `-p` ends with an error and a non-zero exit code; in RPC the prompt ends in an error. A message sent while the server is off fails at once, without a request to any server.
 - A new session starts on the active server. A resumed conversation stays on the server it was using, and a mode's model, `/server` and `/model` work as before.
