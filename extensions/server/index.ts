@@ -345,6 +345,7 @@ export default async function server(pi: ExtensionAPI): Promise<void> {
 
   const RETRY = "Try again";
   const QUIT = "Quit";
+  const SET_UP = "Add or change a server";
 
   /** The wanted server does not answer: the user says what happens next. Nothing is sent meanwhile. */
   async function askOutage(ctx: ExtensionContext, wanted: string, modelId: string | undefined): Promise<void> {
@@ -352,8 +353,15 @@ export default async function server(pi: ExtensionAPI): Promise<void> {
     const use = (n: string) => `Use "${n}" for this session (${file.servers[n]?.server.baseUrl ?? ""})`;
     for (;;) {
       const where = file.servers[wanted]?.server.baseUrl ?? "";
-      const answer = await ctx.ui.select(`Can't reach the "${wanted}" server at ${where}. Nothing was sent to any other server.`, [RETRY, ...others.map(use), QUIT]);
+      const answer = await ctx.ui.select(`Can't reach the "${wanted}" server at ${where}. Nothing was sent to any other server.`, [RETRY, ...others.map(use), SET_UP, QUIT]);
       if (answer === QUIT) return ctx.shutdown();
+      if (answer === SET_UP) {
+        const name = await chooseName(ctx);
+        if (name) await runSetup(ctx, name);
+        // Connected through setup: done. Otherwise the question stands.
+        if (ctx.model && ctx.model.id !== PLACEHOLDER_MODEL) return;
+        continue;
+      }
       if (!answer) {
         ctx.ui.notify(`Not connected.\n${statusText(wanted)}\nUse /server to try again or pick another server, or /setup to change this one's address.`, "error");
         return;
